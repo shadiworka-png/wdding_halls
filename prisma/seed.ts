@@ -1,0 +1,359 @@
+/**
+ * Development seed. ALL DATA IS FICTIONAL (public repository): names, emails
+ * on the reserved .test domain, and phone numbers in an unassigned test range.
+ *
+ *   1 admin · 3 hall managers · 8 approved halls in 3 cities · 5 customers
+ *   default Settings (deposit 25%, commission 10%, timeouts, cancellation tiers, SAR)
+ *
+ * Every seeded password is SEED_PASSWORD (default "Munasaba@123").
+ */
+import {
+  PrismaClient,
+  type DayType,
+  type HallType,
+  type Period,
+  type Prisma,
+} from "@prisma/client";
+import bcrypt from "bcryptjs";
+import { DEFAULT_SETTINGS } from "../src/server/settings/defaults";
+
+const prisma = new PrismaClient();
+const PASSWORD = process.env.SEED_PASSWORD ?? "Munasaba@123";
+const SAR = 100; // minor units per riyal
+
+type HallSeed = {
+  slug: string;
+  name: string;
+  manager: number;
+  city: string;
+  area: string;
+  lat: number;
+  lng: number;
+  type: HallType;
+  capacity: [number, number];
+  /** Evening weekday price in riyals; other prices derive from it. */
+  base: number;
+  featured: boolean;
+  rating: [number, number];
+  amenities: string[];
+  description: string;
+};
+
+const halls: HallSeed[] = [
+  {
+    slug: "qaat-al-lulua-riyadh",
+    name: "قاعة اللؤلؤة",
+    manager: 0,
+    city: "الرياض",
+    area: "الملقا",
+    lat: 24.8105,
+    lng: 46.6128,
+    type: "MIXED",
+    capacity: [150, 600],
+    base: 28000,
+    featured: true,
+    rating: [4.8, 36],
+    amenities: ["مواقف سيارات", "جناح للعروس", "إضاءة مسرحية", "نظام صوت", "مدخل لذوي الإعاقة"],
+    description:
+      "قاعة فاخرة بثريات كريستالية وسقف مرتفع، تناسب حفلات الزفاف الكبيرة مع جناح خاص للعروس.",
+  },
+  {
+    slug: "qasr-al-yasmin-riyadh",
+    name: "قصر الياسمين",
+    manager: 0,
+    city: "الرياض",
+    area: "الياسمين",
+    lat: 24.8255,
+    lng: 46.6461,
+    type: "WOMEN",
+    capacity: [200, 800],
+    base: 35000,
+    featured: true,
+    rating: [4.6, 52],
+    amenities: ["مواقف سيارات", "جناح للعروس", "كوشة", "خدمة ضيافة", "غرفة تجهيز"],
+    description: "قصر أفراح بتصميم كلاسيكي وحدائق داخلية، بقسم نسائي مستقل وخدمة ضيافة متكاملة.",
+  },
+  {
+    slug: "qaat-al-masa-riyadh",
+    name: "قاعة الماسة",
+    manager: 1,
+    city: "الرياض",
+    area: "النرجس",
+    lat: 24.8662,
+    lng: 46.6539,
+    type: "MEN",
+    capacity: [100, 400],
+    base: 18000,
+    featured: false,
+    rating: [4.3, 18],
+    amenities: ["مواقف سيارات", "نظام صوت", "مجلس خارجي"],
+    description: "قاعة رجال عصرية بمجلس خارجي وتجهيزات صوت حديثة، مناسبة للعشاء والاستقبال.",
+  },
+  {
+    slug: "layali-al-andalus-jeddah",
+    name: "قاعة ليالي الأندلس",
+    manager: 1,
+    city: "جدة",
+    area: "الشاطئ",
+    lat: 21.5847,
+    lng: 39.1112,
+    type: "MIXED",
+    capacity: [250, 900],
+    base: 40000,
+    featured: true,
+    rating: [4.9, 64],
+    amenities: ["إطلالة بحرية", "جناح للعروس", "إضاءة مسرحية", "خدمة صف السيارات", "نظام صوت"],
+    description: "قاعة بطابع أندلسي وإطلالة على البحر، بأقسام مرنة تتسع لحفلات كبيرة.",
+  },
+  {
+    slug: "qasr-al-wurud-jeddah",
+    name: "قصر الورود",
+    manager: 1,
+    city: "جدة",
+    area: "الروضة",
+    lat: 21.5636,
+    lng: 39.1513,
+    type: "WOMEN",
+    capacity: [120, 500],
+    base: 22000,
+    featured: false,
+    rating: [4.5, 27],
+    amenities: ["كوشة", "غرفة تجهيز", "خدمة ضيافة", "مواقف سيارات"],
+    description: "قصر نسائي أنيق بزخارف وردية ناعمة وكوشة قابلة للتخصيص.",
+  },
+  {
+    slug: "hadiqat-al-reem-jeddah",
+    name: "حديقة الريم",
+    manager: 2,
+    city: "جدة",
+    area: "أبحر الشمالية",
+    lat: 21.7642,
+    lng: 39.1135,
+    type: "OUTDOOR",
+    capacity: [80, 350],
+    base: 15000,
+    featured: true,
+    rating: [4.4, 21],
+    amenities: ["مساحة خارجية", "إضاءة حدائق", "خيمة مكيفة", "مواقف سيارات"],
+    description:
+      "حديقة مفتوحة بإضاءة دافئة وخيمة مكيفة، مثالية للحفلات المسائية الصغيرة والمتوسطة.",
+  },
+  {
+    slug: "qaat-al-nukhba-dammam",
+    name: "قاعة النخبة",
+    manager: 2,
+    city: "الدمام",
+    area: "الشاطئ الغربي",
+    lat: 26.4473,
+    lng: 50.0982,
+    type: "MIXED",
+    capacity: [150, 700],
+    base: 26000,
+    featured: true,
+    rating: [4.7, 40],
+    amenities: ["جناح للعروس", "إضاءة مسرحية", "نظام صوت", "مدخل لذوي الإعاقة", "مواقف سيارات"],
+    description: "قاعة متعددة الاستخدامات بتصميم معاصر وخيارات تقسيم بين الرجال والنساء.",
+  },
+  {
+    slug: "qaat-al-sana-dammam",
+    name: "قاعة السنا",
+    manager: 2,
+    city: "الدمام",
+    area: "الفيصلية",
+    lat: 26.4207,
+    lng: 50.0612,
+    type: "WOMEN",
+    capacity: [100, 450],
+    base: 17000,
+    featured: false,
+    rating: [0, 0],
+    amenities: ["كوشة", "غرفة تجهيز", "خدمة ضيافة"],
+    description: "قاعة نسائية دافئة بأسعار مناسبة وخدمة ضيافة من فريق القاعة.",
+  },
+];
+
+// Multipliers applied to the evening weekday base price.
+const periodFactor: Record<Period, number> = { MORNING: 0.6, EVENING: 1, FULL_DAY: 1.5 };
+const dayFactor: Record<DayType, number> = { WEEKDAY: 1, WEEKEND: 1.25, SEASON: 1.5 };
+const roundTo500 = (riyals: number) => Math.round(riyals / 500) * 500;
+
+async function main() {
+  const passwordHash = await bcrypt.hash(PASSWORD, 12);
+
+  // Settings
+  for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+    await prisma.setting.upsert({
+      where: { key },
+      update: { value: value as Prisma.InputJsonValue },
+      create: { key, value: value as Prisma.InputJsonValue },
+    });
+  }
+
+  // Users
+  const upsertUser = (data: {
+    name: string;
+    email?: string;
+    phone?: string;
+    role: "ADMIN" | "HALL_MANAGER" | "CUSTOMER";
+    phoneVerified?: boolean;
+    withPassword?: boolean;
+  }) => {
+    const where = data.email ? { email: data.email } : { phone: data.phone! };
+    const fields = {
+      name: data.name,
+      email: data.email ?? null,
+      phone: data.phone ?? null,
+      role: data.role,
+      status: "ACTIVE" as const,
+      passwordHash: data.withPassword === false ? null : passwordHash,
+      phoneVerifiedAt: data.phoneVerified ? new Date() : null,
+    };
+    return prisma.user.upsert({ where, update: fields, create: fields });
+  };
+
+  await upsertUser({ name: "إدارة مناسبة", email: "admin@munasaba.test", role: "ADMIN" });
+
+  const managers = await Promise.all([
+    upsertUser({
+      name: "خالد العتيبي",
+      email: "manager1@munasaba.test",
+      phone: "+966500000101",
+      role: "HALL_MANAGER",
+      phoneVerified: true,
+    }),
+    upsertUser({
+      name: "سارة الغامدي",
+      email: "manager2@munasaba.test",
+      phone: "+966500000102",
+      role: "HALL_MANAGER",
+      phoneVerified: true,
+    }),
+    upsertUser({
+      name: "فهد الدوسري",
+      email: "manager3@munasaba.test",
+      phone: "+966500000103",
+      role: "HALL_MANAGER",
+      phoneVerified: true,
+    }),
+  ]);
+
+  await Promise.all([
+    upsertUser({
+      name: "نورة القحطاني",
+      email: "customer1@munasaba.test",
+      phone: "+966500000201",
+      role: "CUSTOMER",
+      phoneVerified: true,
+    }),
+    upsertUser({ name: "عبدالله الشهري", email: "customer2@munasaba.test", role: "CUSTOMER" }),
+    upsertUser({
+      name: "ريم الحربي",
+      email: "customer3@munasaba.test",
+      phone: "+966500000203",
+      role: "CUSTOMER",
+      phoneVerified: true,
+    }),
+    upsertUser({
+      name: "محمد الزهراني",
+      phone: "+966500000204",
+      role: "CUSTOMER",
+      phoneVerified: true,
+      withPassword: false,
+    }),
+    upsertUser({
+      name: "هند المالكي",
+      phone: "+966500000205",
+      role: "CUSTOMER",
+      phoneVerified: true,
+      withPassword: false,
+    }),
+  ]);
+
+  // Halls (recreated each run so the seed stays idempotent)
+  await prisma.hall.deleteMany({
+    where: { slug: { in: halls.map((h) => h.slug) }, bookings: { none: {} } },
+  });
+
+  for (const [i, h] of halls.entries()) {
+    const exists = await prisma.hall.findUnique({ where: { slug: h.slug }, select: { id: true } });
+    if (exists) continue; // has bookings; leave it alone
+    await prisma.hall.create({
+      data: {
+        slug: h.slug,
+        name: h.name,
+        managerId: managers[h.manager]!.id,
+        city: h.city,
+        area: h.area,
+        lat: h.lat,
+        lng: h.lng,
+        type: h.type,
+        capacityMin: h.capacity[0],
+        capacityMax: h.capacity[1],
+        description: h.description,
+        policies: "يُدفع العربون للمنصة عند الحجز، ويُسدَّد المبلغ المتبقي للقاعة قبل موعد الحفل.",
+        amenities: h.amenities,
+        status: "APPROVED",
+        featured: h.featured,
+        ratingAvg: h.rating[0],
+        ratingCount: h.rating[1],
+        photos: {
+          create: [0, 1, 2, 3].map((n) => ({
+            url: `https://picsum.photos/seed/munasaba-${i + 1}-${n + 1}/1200/800`,
+            alt: `${h.name} - صورة ${n + 1}`,
+            order: n,
+          })),
+        },
+        pricing: {
+          create: (["MORNING", "EVENING", "FULL_DAY"] as Period[]).flatMap((period) =>
+            (["WEEKDAY", "WEEKEND", "SEASON"] as DayType[]).map((dayType) => ({
+              period,
+              dayType,
+              price: roundTo500(h.base * periodFactor[period] * dayFactor[dayType]) * SAR,
+            })),
+          ),
+        },
+        packages: {
+          create: [
+            {
+              name: "الباقة الأساسية",
+              description: "تجهيز القاعة مع الكوشة والإضاءة الأساسية.",
+              price: roundTo500(h.base * 0.2) * SAR,
+              maxGuests: Math.round(h.capacity[1] * 0.6),
+              includedItems: ["كوشة أساسية", "إضاءة", "ضيافة قهوة وتمر"],
+            },
+            {
+              name: "الباقة الذهبية",
+              description: "تجهيز كامل مع عشاء وتصوير.",
+              price: roundTo500(h.base * 0.6) * SAR,
+              maxGuests: h.capacity[1],
+              includedItems: ["كوشة مخصصة", "عشاء بوفيه", "تصوير فوتوغرافي", "تنسيق زهور"],
+            },
+          ],
+        },
+        services: {
+          create: [
+            { name: "تصوير فيديو", priceType: "FLAT", price: 3500 * SAR },
+            { name: "ضيافة إضافية", priceType: "PER_GUEST", price: 45 * SAR },
+            { name: "تنسيق زهور فاخر", priceType: "FLAT", price: 6000 * SAR },
+          ],
+        },
+      },
+    });
+  }
+
+  const counts = {
+    users: await prisma.user.count(),
+    halls: await prisma.hall.count({ where: { status: "APPROVED" } }),
+    settings: await prisma.setting.count(),
+  };
+  console.info(
+    `Seed done: ${counts.users} users, ${counts.halls} approved halls, ${counts.settings} settings.`,
+  );
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());
