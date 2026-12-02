@@ -1,0 +1,73 @@
+import type { Metadata } from "next";
+import { t } from "@/lib/i18n";
+import { formatGregorian, formatHijri } from "@/lib/format";
+import { requireUser } from "@/server/auth/session";
+import { getSettings } from "@/server/settings";
+import { PageHeader } from "@/components/layout/page-header";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { ProfileNameForm } from "@/components/auth/profile-name-form";
+
+export const metadata: Metadata = { title: t.profile.title };
+
+export default async function ProfilePage() {
+  const user = await requireUser();
+  const { digits } = await getSettings();
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-10">
+      <PageHeader title={t.profile.title} />
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t.profile.editName}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ProfileNameForm defaultName={user.name} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>{t.profile.contact}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-4">
+              <div>
+                <dt className="text-muted-foreground text-sm">{t.profile.role}</dt>
+                <dd>
+                  <Badge variant="primary">{t.roles[user.role]}</Badge>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground text-sm">{t.auth.email}</dt>
+                <dd dir="ltr" className="text-end">
+                  {user.email ?? t.profile.notSet}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground text-sm">{t.auth.phone}</dt>
+                <dd className="flex items-center justify-between gap-2">
+                  <bdi dir="ltr">{user.phone ?? t.profile.notSet}</bdi>
+                  {user.phone && (
+                    <Badge variant={user.phoneVerifiedAt ? "success" : "neutral"}>
+                      {user.phoneVerifiedAt ? t.profile.verified : t.profile.notVerified}
+                    </Badge>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground text-sm">{t.profile.memberSince}</dt>
+                <dd>
+                  {formatGregorian(user.createdAt, digits)}
+                  <span className="text-muted-foreground block text-sm">
+                    {formatHijri(user.createdAt, digits)}
+                  </span>
+                </dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
