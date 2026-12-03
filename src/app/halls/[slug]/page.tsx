@@ -54,7 +54,21 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const hall = await getPublicHall(decodeURIComponent((await params).slug));
-  return hall ? { title: hall.name, description: hall.description.slice(0, 160) } : {};
+  if (!hall) return {};
+  const description = hall.description.slice(0, 160);
+  const cover = hall.photos[0];
+  return {
+    title: hall.name,
+    description,
+    alternates: { canonical: `/halls/${hall.slug}` },
+    openGraph: {
+      type: "website",
+      title: hall.name,
+      description,
+      url: `/halls/${hall.slug}`,
+      ...(cover ? { images: [{ url: cover.url, alt: cover.alt || hall.name }] } : {}),
+    },
+  };
 }
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);

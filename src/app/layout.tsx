@@ -16,6 +16,15 @@ const arabic = IBM_Plex_Sans_Arabic({
 export const metadata: Metadata = {
   title: { default: `${t.app.name} | ${t.app.tagline}`, template: `%s | ${t.app.name}` },
   description: t.app.description,
+  // Absolute URLs for Open Graph images and canonical links.
+  metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
+  openGraph: {
+    type: "website",
+    locale: "ar_SA",
+    siteName: t.app.name,
+    title: `${t.app.name} | ${t.app.tagline}`,
+    description: t.app.description,
+  },
 };
 
 export const viewport: Viewport = { themeColor: "#7b2d4f" };
