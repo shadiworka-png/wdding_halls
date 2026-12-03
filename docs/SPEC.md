@@ -340,7 +340,7 @@ Prisma models (Phase 1 creates all of them). IDs are `cuid`. All tables have `cr
 | **Favourite** | userId, hallId | Composite PK. |
 | **Notification** | id, userId, type, channel (`IN_APP`, `EMAIL`, `SMS`), title, body, payload (JSON), sentAt?, readAt? | |
 | **Setting** | key (PK), value (JSON) | e.g. `depositPercent`, `commissionPercent`, `paymentTimeoutHours`, `confirmTimeoutHours`, `cancellationTiers`, `payoutTiming`, `currency`, `timezone`, `cities`. |
-| **AuditLog** | id, actorId?, action, entityType, entityId, before (JSON?), after (JSON?), ip?, createdAt | Append-only: no update or delete in code; DB trigger in Phase 9. |
+| **AuditLog** | id, actorId?, action, entityType, entityId, before (JSON?), after (JSON?), ip?, createdAt | Append-only: no update or delete in code, and a DB trigger rejects UPDATE, DELETE and TRUNCATE (Phase 9). |
 | **Dispute** [Added] | id, bookingId, openedById, reason, status (`OPEN`, `RESOLVED`), resolution? | Phase 6. |
 | **OtpCode** | id, phone, codeHash, expiresAt, attempts | Phase 1. |
 

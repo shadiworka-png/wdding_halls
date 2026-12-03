@@ -605,10 +605,7 @@ async function seedDemoReviews() {
       const total = priceFor(hall.pricing as PriceRow[], period, dayTypeFor(date, s));
       if (total === null) continue;
       const depositAmount = Math.round((total * s.depositPercent) / 100);
-      const commission = Math.min(
-        Math.round((total * s.commissionPercent) / 100),
-        depositAmount,
-      );
+      const commission = Math.min(Math.round((total * s.commissionPercent) / 100), depositAmount);
       const eventAt = parseIsoDate(date)!;
       const code = `DEMO-R${String(++n).padStart(3, "0")}`;
       const booking = await prisma.booking.create({

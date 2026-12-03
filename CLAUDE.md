@@ -82,7 +82,7 @@ Tick a phase only when its code is merged, tested and summarized.
 - [x] Phase 6 — Site admin dashboard
 - [x] Phase 7 — Notifications
 - [x] Phase 8 — Reviews, favourites & extras
-- [ ] Phase 9 — Hardening & launch
+- [x] Phase 9 — Hardening & launch
 
 ## Key documents
 

@@ -60,7 +60,10 @@ test("customer reviews a completed booking, hall replies, admin hides it", async
   const submit = page.getByRole("button", { name: "أرسل التقييم" });
   test.skip(!(await submit.isVisible()), "DEMO-0003 was already reviewed: re-run the seed");
 
-  await page.getByRole("group", { name: "التقييم العام" }).getByLabel("5 نجوم").check({ force: true });
+  await page
+    .getByRole("group", { name: "التقييم العام" })
+    .getByLabel("5 نجوم")
+    .check({ force: true });
   for (const aspect of ["النظافة", "الخدمة", "القيمة مقابل السعر", "الموقع"])
     await page.getByRole("group", { name: aspect }).getByLabel("4 نجوم").check({ force: true });
   await page.getByLabel("تعليقك (اختياري)").fill(comment);
@@ -139,7 +142,10 @@ test("customer moves a confirmed booking to another date, the hall approves", as
   await signOut(page);
   await signIn(page, "manager1@munasaba.test");
   await page.goto(`/hall-dashboard/bookings/${code}`);
-  await page.getByRole("button", { name: /تأكيد الحجز/ }).first().click();
+  await page
+    .getByRole("button", { name: /تأكيد الحجز/ })
+    .first()
+    .click();
   await expect(page.getByText("مؤكد", { exact: true }).first()).toBeVisible();
 
   await signOut(page);
