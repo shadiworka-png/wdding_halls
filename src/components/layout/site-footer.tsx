@@ -5,7 +5,7 @@ import { Logo } from "./logo";
 export function SiteFooter() {
   const year = new Date().getFullYear();
   return (
-    <footer className="border-border bg-surface border-t">
+    <footer className="border-border bg-surface border-t print:hidden">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 md:grid-cols-3">
         <div className="flex flex-col gap-3">
           <Logo />

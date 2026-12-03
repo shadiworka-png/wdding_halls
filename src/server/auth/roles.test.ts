@@ -16,6 +16,23 @@ describe("requiredRolesForPath", () => {
     expect(requiredRolesForPath("/profile")).toBe("ANY");
   });
 
+  it("keeps hall finances, reports, staff and hall data for managers only", () => {
+    for (const path of [
+      "/hall-dashboard/finances",
+      "/hall-dashboard/reports",
+      "/hall-dashboard/reports/export",
+      "/hall-dashboard/staff",
+      "/hall-dashboard/halls/abc/catalog",
+    ])
+      expect(requiredRolesForPath(path)).toEqual(["HALL_MANAGER"]);
+    for (const path of [
+      "/hall-dashboard/bookings",
+      "/hall-dashboard/bookings/MN-ABC",
+      "/hall-dashboard/calendar",
+    ])
+      expect(requiredRolesForPath(path)).toEqual(["HALL_MANAGER", "HALL_STAFF"]);
+  });
+
   it("treats other paths as public and does not match look-alike prefixes", () => {
     expect(requiredRolesForPath("/")).toBeNull();
     expect(requiredRolesForPath("/halls")).toBeNull();

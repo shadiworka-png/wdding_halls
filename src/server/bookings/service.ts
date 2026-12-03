@@ -117,7 +117,7 @@ async function lockBooking(tx: Tx, bookingId: string) {
 }
 
 /** Serialises everything that changes one hall's calendar on one date. */
-async function lockSlotDate(tx: Tx, hallId: string, date: string) {
+export async function lockSlotDate(tx: Tx, hallId: string, date: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`slot:${hallId}:${date}`}))`;
 }
 

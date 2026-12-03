@@ -7,7 +7,7 @@ Status of product and technical decisions for Munasaba. When the owner decides a
 | # | Decision | Options | Working assumption | Affects |
 |---|---|---|---|---|
 | D-01 | Launch country and currency | Saudi Arabia (SAR), UAE (AED), Jordan (JOD), Egypt (EGP), Palestine (ILS/JOD), other | Currency `SAR` for demo data; `country` and `currency` are settings | Payment gateway, SMS provider, legal/privacy rules, VAT, phone format |
-| D-02 | Revenue model | Commission per booking; monthly hall subscription; both | Commission per booking, admin-set, default **10%** | Payout maths, hall onboarding terms |
+| D-02 | Revenue model | Commission per booking; monthly hall subscription; both | Commission per booking, admin-set, default **10% of the booking total** (X-17) | Payout maths, hall onboarding terms |
 | D-03 | Payout timing | `ON_CONFIRMATION` or `AFTER_EVENT` | `AFTER_EVENT` (admin setting) | Platform cash held, refund risk |
 | D-04 | Real payment gateway | Moyasar, Tap, HyperPay, PayTabs, Stripe (where available), local bank | **Mock** provider behind `PaymentProvider` interface | Phase 4 integration, fees, refund API |
 | D-05 | SMS provider | Unifonic, Taqnyat, Twilio, local carrier | **Mock** provider behind `SmsProvider` interface (logs the code) | OTP, notifications |
@@ -40,3 +40,8 @@ Status of product and technical decisions for Munasaba. When the owner decides a
 | X-14 | Bank-transfer deposits (C-08) | Gateway only in Phase 4; receipt upload + admin verification come with the admin finance screens (Phase 6) | 2026-12-03 | Owner |
 | X-15 | Unpaid holds per customer | At most 3 open requests awaiting payment (`maxUnpaidHoldsPerCustomer` setting) | 2026-12-03 | Owner |
 | X-16 | Earliest bookable date | Today onwards (up to `calendarMonthsAhead`), no minimum lead time | 2026-12-03 | Owner |
+| X-17 | Commission base | Commission % (default 10%) of the **booking total**, taken out of the deposit the platform holds; hall payout = retained deposit − commission. Capped at the retained deposit (only reached if the deposit % is set below the commission %). On a customer cancellation the event does not happen, so commission = % of the retained deposit only. Full refunds (rejection, expiry, hall/platform cancellation) carry no commission | 2026-12-03 | Owner (base = total); cap and cancellation rule assumed |
+| X-18 | Balance paid at the hall (H-10) | Record only: `balancePaidAt` + AuditLog `BALANCE_RECORDED`; no `Transaction`, because the money never passes through the platform. Recorded once, no undo in the dashboard | 2026-12-03 | Owner |
+| X-19 | Staff accounts (H-14) | Invited by mobile number, sign in with OTP. A number that already belongs to a customer/manager/admin is refused (one role per account) | 2026-12-03 | Owner |
+| X-20 | Report definitions (H-12) | Occupancy = days with a confirmed/completed booking ÷ calendar days, per hall; value = total of confirmed/completed bookings by event month. Excel export as CSV (UTF-8), PDF via the browser's print dialog | 2026-12-03 | Owner |
+| X-21 | Packages and services | Switched off, never deleted (past bookings point at them); edits go live at once like prices | 2026-12-03 | Owner |

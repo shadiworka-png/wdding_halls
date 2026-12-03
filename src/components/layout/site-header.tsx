@@ -12,7 +12,7 @@ export async function SiteHeader() {
   const dash = user ? dashboardLink(user.role) : null;
 
   return (
-    <header className="border-border bg-surface/90 sticky top-0 z-30 border-b backdrop-blur">
+    <header className="border-border bg-surface/90 sticky top-0 z-30 border-b backdrop-blur print:hidden">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
         <div className="flex items-center gap-8">
           <Logo />

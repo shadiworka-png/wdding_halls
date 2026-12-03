@@ -8,6 +8,11 @@ export type AppUserStatus = "ACTIVE" | "SUSPENDED";
 /** Which roles may open each protected area. Order: most specific first. */
 export const ROUTE_RULES: ReadonlyArray<{ prefix: string; roles: readonly AppRole[] | "ANY" }> = [
   { prefix: "/admin", roles: ["ADMIN"] },
+  // Hall staff never see finances, reports, staff or hall data (SPEC §2.1).
+  { prefix: "/hall-dashboard/finances", roles: ["HALL_MANAGER"] },
+  { prefix: "/hall-dashboard/reports", roles: ["HALL_MANAGER"] },
+  { prefix: "/hall-dashboard/staff", roles: ["HALL_MANAGER"] },
+  { prefix: "/hall-dashboard/halls", roles: ["HALL_MANAGER"] },
   { prefix: "/hall-dashboard", roles: ["HALL_MANAGER", "HALL_STAFF"] },
   { prefix: "/account", roles: ["CUSTOMER"] },
   { prefix: "/profile", roles: "ANY" },
