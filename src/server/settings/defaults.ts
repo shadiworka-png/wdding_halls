@@ -8,6 +8,9 @@ export type CancellationTier = { minDaysBefore: number; refundPercent: number };
 
 export type CityConfig = { name: string; areas: string[] };
 
+/** A date range (inclusive, YYYY-MM-DD) priced as the SEASON day type, e.g. Eid. */
+export type SeasonRange = { name: string; from: string; to: string };
+
 export type Settings = {
   depositPercent: number;
   commissionPercent: number;
@@ -31,6 +34,14 @@ export type Settings = {
   maxHallPhotos: number;
   maxPhotoBytes: number;
   maxDocumentBytes: number;
+  /** First column of the availability calendar (0 = Sunday … 6 = Saturday). */
+  weekStartsOn: number;
+  /** Weekdays (0 = Sunday … 6 = Saturday) priced at the WEEKEND rate. */
+  weekendDays: number[];
+  /** Date ranges priced at the SEASON rate (holidays, Eid). */
+  seasons: SeasonRange[];
+  /** How many months ahead customers can browse the calendar and search by date. */
+  calendarMonthsAhead: number;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -83,6 +94,11 @@ export const DEFAULT_SETTINGS: Settings = {
   maxHallPhotos: 20,
   maxPhotoBytes: 5 * 1024 * 1024,
   maxDocumentBytes: 10 * 1024 * 1024,
+  weekStartsOn: 0,
+  // Thursday and Friday nights are the peak wedding nights (DECISIONS D-14).
+  weekendDays: [4, 5],
+  seasons: [],
+  calendarMonthsAhead: 18,
 };
 
 export type SettingKey = keyof Settings;

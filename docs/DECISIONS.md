@@ -19,6 +19,8 @@ Status of product and technical decisions for Munasaba. When the owner decides a
 | D-11 | Email provider | Resend, SendGrid, Amazon SES, SMTP | **Mock** provider behind `EmailProvider` (logs to console) | Notifications |
 | D-12 | File storage for photos and documents | S3-compatible (AWS S3, Cloudflare R2), local disk in dev | Local disk (`STORAGE_DIR`, default `.storage/`) behind a `StorageProvider` interface, implemented in Phase 2. Photos compressed in the browser (max edge 1600px, WebP). | Hall onboarding |
 | D-13 | Hosting | Vercel + managed Postgres, a VPS, a local cloud for data residency | Not decided; keep the app Docker-friendly | Phase 9 |
+| D-14 | Which nights are priced as "weekend" | Thu + Fri nights (peak wedding nights), or the official Fri + Sat weekend | `weekendDays` setting = Thursday and Friday | Hall prices on the calendar and in search |
+| D-15 | Season / holiday dates | Eid al-Fitr, Eid al-Adha, national holidays, summer | `seasons` setting, empty until the admin adds date ranges (Phase 6 settings UI) | SEASON prices |
 
 ## Decided
 
