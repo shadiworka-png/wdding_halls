@@ -196,7 +196,7 @@ Business rules:
 - A hall + date + period holds at most one **active** booking (active = `AWAITING_PAYMENT`, `AWAITING_HALL_CONFIRMATION`, `CONFIRMED`). `FULL_DAY` conflicts with `MORNING` and `EVENING` on the same date. Enforced by a DB transaction + unique constraint on the slot, and re-checked at payment.
 - Deposit = `round(total × deposit%)`, default 25%. Amounts in integer minor units.
 - Remaining balance is paid to the hall before the event, directly (recorded by the manager, H-10) or later through the platform.
-- On confirmation the slot is locked `BOOKED`. Admin releases deposit minus commission to the hall per payout-timing setting.
+- On confirmation the slot is locked `BOOKED`. Admin releases deposit minus commission (commission % of the booking total, capped at the deposit; DECISIONS X-17) to the hall per payout-timing setting.
 - Customer phone number becomes visible to the hall only on `CONFIRMED`.
 
 ### 4.3 Cancellation and refund policy [Added]
@@ -212,14 +212,14 @@ Defaults, editable by admin in settings. A hall may show a stricter policy befor
 | Hall (after confirming) | Any time | 100%; hall standing affected |
 | Platform (suspension, force majeure) | Any time | 100% |
 
-Retained deposit on customer cancellation is split between hall and platform as the payout rule says (commission on the retained amount). Days are counted in the platform time zone (config) from cancellation date to event date.
+Retained deposit on customer cancellation is split between hall and platform as the payout rule says (commission = commission % of the retained amount, since the event did not take place; DECISIONS X-17). Days are counted in the platform time zone (config) from cancellation date to event date.
 
 Rescheduling [Added]: one free move to another free date at the same hall, requested ≥30 days ahead, if the hall agrees.
 
 ### 4.4 Payouts and refunds
 
 1. Deposit paid → `Transaction(DEPOSIT, PENDING→SUCCEEDED)`; platform holds funds.
-2. Payout due (on confirmation or after event, per setting) → admin releases: `Transaction(COMMISSION)` for platform share and `Transaction(PAYOUT)` for hall share = deposit − commission.
+2. Payout due (on confirmation or after event, per setting) → admin releases: `Transaction(COMMISSION)` for platform share and `Transaction(PAYOUT)` for hall share = retained deposit − commission, where commission = commission % × booking total, capped at the retained deposit (DECISIONS X-17).
 3. Refund → `Transaction(REFUND)` for the policy amount; any remainder follows step 2.
 4. Every step writes an `AuditLog` row with actor, action, before/after.
 

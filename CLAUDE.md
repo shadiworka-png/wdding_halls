@@ -25,7 +25,7 @@ These are the rules most likely to be broken by accident. Every one needs tests.
 - **Confirmation timeout:** the hall must confirm within 48h of payment, otherwise the booking is auto-`REJECTED` with a full refund.
 - **Rejection by hall:** full refund, and the customer is shown similar available halls.
 - **Deposit** = admin-set % of the booking total (default 25%), paid to and held by the platform. The remaining balance is paid to the hall before the event.
-- **Commission** = admin-set % (default 10%), deducted from the payout.
+- **Commission** = admin-set % (default 10%) of the **booking total**, deducted from the deposit before the hall's payout and capped at the retained deposit; on a customer cancellation it is the % of the retained deposit only (DECISIONS X-17).
 - **Payout timing** = admin setting `ON_CONFIRMATION` or `AFTER_EVENT` (default `AFTER_EVENT`).
 - **Cancellation by customer:** ≥30 days before the event → 100% of deposit; 15–29 days → 50%; <15 days → 0%. **Cancellation by hall or platform:** 100%. Show the refund amount before the customer confirms a cancellation.
 - **Atomic booking:** two customers can never both succeed for the same slot. Use a DB transaction plus a unique constraint on the active slot, and re-check availability at payment time.
