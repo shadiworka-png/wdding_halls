@@ -35,7 +35,10 @@ export default async function ManagerHallPage({ params }: { params: Promise<{ id
           <CardTitle>{t.hallForm.statusTitle}</CardTitle>
           <p>{t.hallForm.statusHelp[hall.status]}</p>
           {hall.status === "APPROVED" && (
-            <Link href="/halls" className="text-primary text-sm underline-offset-4 hover:underline">
+            <Link
+              href={`/halls/${hall.slug}`}
+              className="text-primary text-sm underline-offset-4 hover:underline"
+            >
               {t.hallForm.publicLink}
             </Link>
           )}

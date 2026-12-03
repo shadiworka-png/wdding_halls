@@ -54,6 +54,72 @@ export function getApprovedHalls(take = 48) {
   return listApproved({}, take);
 }
 
+/**
+ * Everything the public hall page shows. Only APPROVED halls: any other
+ * status (draft, under review, suspended, hidden, rejected) is "not found".
+ * Pending sensitive edits are not applied: the public sees the approved values.
+ */
+export async function getPublicHall(slug: string) {
+  return prisma.hall.findFirst({
+    where: { slug, status: "APPROVED" },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      city: true,
+      area: true,
+      lat: true,
+      lng: true,
+      type: true,
+      capacityMin: true,
+      capacityMax: true,
+      description: true,
+      policies: true,
+      amenities: true,
+      ratingAvg: true,
+      ratingCount: true,
+      photos: {
+        where: { status: "VISIBLE" },
+        orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+        select: { id: true, url: true, alt: true },
+      },
+      pricing: { select: { period: true, dayType: true, price: true } },
+      packages: {
+        where: { active: true },
+        orderBy: { price: "asc" },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          price: true,
+          maxGuests: true,
+          includedItems: true,
+        },
+      },
+      services: {
+        where: { active: true },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, priceType: true, price: true },
+      },
+      reviews: {
+        where: { status: "VISIBLE" },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: {
+          id: true,
+          rating: true,
+          comment: true,
+          hallReply: true,
+          createdAt: true,
+          customer: { select: { name: true } },
+        },
+      },
+    },
+  });
+}
+
+export type PublicHall = NonNullable<Awaited<ReturnType<typeof getPublicHall>>>;
+
 // ─── Hall manager ────────────────────────────────────────────────────────
 
 const hallDetailInclude = {
