@@ -37,11 +37,14 @@ export function AvailabilityCalendar({
   prevHref,
   nextHref,
   initialDate,
+  bookPath,
 }: {
   view: CalendarMonthView;
   prevHref: string | null;
   nextHref: string | null;
   initialDate?: string;
+  /** Booking form path; each free period links to it with date and period filled in. */
+  bookPath?: string;
 }) {
   const days = view.weeks.flat();
   const initial = days.find((d) => d.date === initialDate && d.inMonth) ?? null;
@@ -189,7 +192,7 @@ export function AvailabilityCalendar({
         data-testid="calendar-day-detail"
       >
         {selectedDay ? (
-          <DayDetail day={selectedDay} />
+          <DayDetail day={selectedDay} bookPath={bookPath} />
         ) : (
           <p className="text-muted-foreground text-sm">{t.calendar.pickDay}</p>
         )}
@@ -198,7 +201,7 @@ export function AvailabilityCalendar({
   );
 }
 
-function DayDetail({ day }: { day: CalendarDayView }) {
+function DayDetail({ day, bookPath }: { day: CalendarDayView; bookPath?: string }) {
   const anyFree = !day.past && day.periods.some((p) => p.state === "AVAILABLE");
   return (
     <div className="flex flex-col gap-3">
@@ -219,15 +222,26 @@ function DayDetail({ day }: { day: CalendarDayView }) {
           {day.periods.map((p) => (
             <li key={p.period} className="flex items-center justify-between gap-3 py-2">
               <span className="font-medium">{t.period[p.period]}</span>
-              <span className="flex items-center gap-3">
+              <span className="flex flex-wrap items-center justify-end gap-3">
                 <span className="text-sm">{p.price}</span>
                 <SlotStatusBadge state={p.state} />
+                {bookPath && !day.past && p.state === "AVAILABLE" && (
+                  <Link
+                    href={`${bookPath}?date=${day.date}&period=${p.period}`}
+                    className="bg-primary text-primary-foreground focus-visible:outline-ring rounded-md px-3 py-1.5 text-sm font-semibold hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    aria-label={fmt(t.calendar.bookPeriod, { period: t.period[p.period] })}
+                  >
+                    {t.calendar.book}
+                  </Link>
+                )}
               </span>
             </li>
           ))}
         </ul>
       )}
-      {anyFree && <p className="text-primary text-sm">{t.calendar.bookingSoon}</p>}
+      {anyFree && bookPath && (
+        <p className="text-muted-foreground text-sm">{t.calendar.bookHint}</p>
+      )}
     </div>
   );
 }
