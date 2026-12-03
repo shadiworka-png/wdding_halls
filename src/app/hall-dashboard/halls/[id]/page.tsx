@@ -34,14 +34,30 @@ export default async function ManagerHallPage({ params }: { params: Promise<{ id
         <CardHeader>
           <CardTitle>{t.hallForm.statusTitle}</CardTitle>
           <p>{t.hallForm.statusHelp[hall.status]}</p>
-          {hall.status === "APPROVED" && (
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {hall.status === "APPROVED" && (
+              <Link
+                href={`/halls/${hall.slug}`}
+                className="text-primary text-sm underline-offset-4 hover:underline"
+              >
+                {t.hallForm.publicLink}
+              </Link>
+            )}
+            {editable && (
+              <Link
+                href={`${base}/catalog`}
+                className="text-primary text-sm underline-offset-4 hover:underline"
+              >
+                {t.hallDashboard.catalog.title}
+              </Link>
+            )}
             <Link
-              href={`/halls/${hall.slug}`}
+              href={`/hall-dashboard/calendar?hall=${hall.id}`}
               className="text-primary text-sm underline-offset-4 hover:underline"
             >
-              {t.hallForm.publicLink}
+              {t.hallDashboard.overview.calendar}
             </Link>
-          )}
+          </div>
         </CardHeader>
         {hall.reviewNote && (
           <CardContent>
