@@ -10,7 +10,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const accountDeleted = (await searchParams).accountDeleted === "1";
   const [settings, featured] = await Promise.all([getSettings(), getFeaturedHalls(6)]);
 
   const steps = [
@@ -21,6 +26,11 @@ export default async function HomePage() {
 
   return (
     <>
+      {accountDeleted && (
+        <p role="status" className="bg-primary-soft text-primary px-4 py-3 text-center text-sm">
+          {t.privacyCenter.deletedNotice}
+        </p>
+      )}
       <section className="from-primary relative isolate overflow-hidden bg-gradient-to-b to-[#4a1a30] text-white">
         <div
           aria-hidden

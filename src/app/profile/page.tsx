@@ -6,10 +6,12 @@ import { getSettings } from "@/server/settings";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { ProfileNameForm } from "@/components/auth/profile-name-form";
 import { NotificationPrefsForm } from "@/components/notifications/notification-prefs-form";
 import { parsePrefs } from "@/lib/notifications/channels";
 import { prisma } from "@/lib/prisma";
+import { DeleteAccountForm } from "@/components/privacy/delete-account-form";
 
 export const metadata: Metadata = { title: t.profile.title };
 
@@ -85,6 +87,39 @@ export default async function ProfilePage() {
               hasEmail={!!user.email}
               hasPhone={!!user.phone}
             />
+          </CardContent>
+        </Card>
+        <Card id="privacy" className="scroll-mt-24 md:col-span-2">
+          <CardHeader>
+            <CardTitle>{t.privacyCenter.title}</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-8 md:grid-cols-2">
+            <section aria-labelledby="export-title" className="flex flex-col gap-3">
+              <h3 id="export-title" className="font-semibold">
+                {t.privacyCenter.exportTitle}
+              </h3>
+              <p className="text-muted-foreground text-sm">{t.privacyCenter.exportHint}</p>
+              <a
+                href="/api/me/export"
+                download
+                className={buttonVariants({ variant: "outline", className: "self-start" })}
+              >
+                {t.privacyCenter.exportButton}
+              </a>
+            </section>
+            <section aria-labelledby="delete-title" className="flex flex-col gap-3">
+              <h3 id="delete-title" className="font-semibold">
+                {t.privacyCenter.deleteTitle}
+              </h3>
+              {user.role === "CUSTOMER" ? (
+                <>
+                  <p className="text-muted-foreground text-sm">{t.privacyCenter.deleteHint}</p>
+                  <DeleteAccountForm />
+                </>
+              ) : (
+                <p className="text-muted-foreground text-sm">{t.privacyCenter.deleteHallHint}</p>
+              )}
+            </section>
           </CardContent>
         </Card>
       </div>
