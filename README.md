@@ -70,6 +70,23 @@ Sign in as `manager1@munasaba.test`; the dashboard (`/hall-dashboard`) has tabs 
 
 All rules are in `src/lib/hall-dashboard/` (pure, unit-tested) and `src/server/hall-dashboard/` (every action re-checks role, hall ownership and staff rights on the server).
 
+## Try the site admin dashboard (Phase 6)
+
+Sign in as `admin@munasaba.test`; `/admin` has a section for every admin task:
+
+1. **نظرة عامة**: money held by the platform, receipts and payouts waiting, open disputes and halls waiting for review.
+2. **الإيصالات**: as a customer, use **أو ادفع بتحويل بنكي** on an unpaid booking and upload a receipt (the hold is frozen while it waits). The admin views the receipt and accepts it (the booking moves on as if paid) or rejects it with a reason.
+3. **التحويلات للقاعات**: bookings whose hall share is due (per the payout timing setting), blocked (pending refund or open dispute) or upcoming. **حوّل للقاعة** records the commission and payout once, with a bank reference. Managers set the hall's IBAN in **المالية**.
+4. **الاستردادات**: refunds of bank-transfer deposits wait here until the admin marks them sent; extra refunds come from a booking's page.
+5. **الحجوزات** and **الحركات المالية**: every booking and money movement; a booking page lets the admin cancel (100% refund) or refund from held money.
+6. **النزاعات**: customers and managers open a dispute from a paid booking; the admin resolves it with no action, a refund, a cancellation or a confirmation on the hall's behalf. An open dispute holds the payout.
+7. **المستخدمون**: search, suspend (with a reason) and reactivate accounts.
+8. **التقارير**: platform bookings, value and commission per month, top halls and areas; CSV export.
+9. **الإعدادات**: deposit %, commission %, payout timing, timeouts, refund tiers, weekend days, seasons, platform bank account, cities and areas.
+10. **المحتوى**: home banner, FAQ, terms and privacy pages (`/faq`, `/terms`, `/privacy`) and featured halls. **سجل التدقيق** shows the append-only audit log.
+
+Every admin service starts with a server-side admin check (`src/server/admin/`); the pure rules are in `src/lib/admin/` (unit-tested).
+
 ## Scripts
 
 | Command                           | What it does                                                                                                          |

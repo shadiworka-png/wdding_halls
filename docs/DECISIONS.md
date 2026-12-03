@@ -45,3 +45,11 @@ Status of product and technical decisions for Munasaba. When the owner decides a
 | X-19 | Staff accounts (H-14) | Invited by mobile number, sign in with OTP. A number that already belongs to a customer/manager/admin is refused (one role per account) | 2026-12-03 | Owner |
 | X-20 | Report definitions (H-12) | Occupancy = days with a confirmed/completed booking ÷ calendar days, per hall; value = total of confirmed/completed bookings by event month. Excel export as CSV (UTF-8), PDF via the browser's print dialog | 2026-12-03 | Owner |
 | X-21 | Packages and services | Switched off, never deleted (past bookings point at them); edits go live at once like prices | 2026-12-03 | Owner |
+| X-22 | Bank-transfer receipts | While a receipt waits for review the hold is frozen (no expiry, no gateway payment, no cancellation). A rejected receipt keeps the original payment deadline | 2026-12-03 | Assumed (Phase 6) |
+| X-23 | Refunds of bank deposits | Queued as pending and sent by hand by the admin (bank reference in the audit log). The hall payout waits until they are sent | 2026-12-03 | Assumed (Phase 6) |
+| X-24 | Payout release | One commission + payout release per booking. A refund after an `ON_CONFIRMATION` payout is absorbed by the platform and shown as overpaid | 2026-12-03 | Assumed (Phase 6) |
+| X-25 | Hall bank account (IBAN) | Set by the hall manager, audited and masked, goes live without admin re-approval | 2026-12-03 | Assumed (Phase 6) |
+| X-26 | Disputes | Opened by the customer or the manager on paid bookings, one open per booking; admin resolves with no action, refund from held money, cancellation (100%) or confirmation for the hall | 2026-12-03 | Assumed (Phase 6) |
+| X-27 | Suspensions | Admins cannot suspend other admins or themselves; a suspended user's halls and bookings are untouched | 2026-12-03 | Assumed (Phase 6) |
+| X-28 | Currency and places | Currency choices limited to 2-decimal currencies, changing it does not convert prices; a city or area used by a hall cannot be removed | 2026-12-03 | Assumed (Phase 6) |
+| X-29 | Content (A-09) | Simple version: home banner text, FAQ, terms, privacy and featured halls | 2026-12-03 | Assumed (Phase 6) |
