@@ -49,7 +49,7 @@ async function run(fn: () => Promise<void>): Promise<BookingActionResult> {
 function refreshBookingViews(code?: string) {
   revalidatePath("/account");
   if (code) revalidatePath(`/account/bookings/${code}`);
-  revalidatePath("/hall-dashboard/bookings");
+  revalidatePath("/hall-dashboard", "layout");
   revalidatePath("/admin/transactions");
   revalidatePath("/halls/[slug]", "page");
 }
