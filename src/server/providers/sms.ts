@@ -19,7 +19,15 @@ export class MockSmsProvider implements SmsProvider {
   }
 }
 
+let override: SmsProvider | null = null;
+
+/** Tests swap in a recording provider. */
+export function setSmsProviderForTests(provider: SmsProvider | null) {
+  override = provider;
+}
+
 export function getSmsProvider(): SmsProvider {
+  if (override) return override;
   const name = process.env.SMS_PROVIDER ?? "mock";
   switch (name) {
     case "mock":

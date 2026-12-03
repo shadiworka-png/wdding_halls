@@ -475,22 +475,36 @@ model Favourite {
   @@id([userId, hallId])
 }
 
+/// One row per user and channel (Phase 7). IN_APP rows are the bell and are
+/// delivered when written (sentAt = createdAt). EMAIL / SMS rows are an outbox:
+/// written in the same DB transaction as the event, then sent after commit by
+/// the dispatcher (src/server/notifications/dispatch.ts) with retries.
 model Notification {
-  id        String              @id @default(cuid())
-  userId    String
-  type      String
-  channel   NotificationChannel @default(IN_APP)
-  title     String
-  body      String
-  payload   Json                @default("{}")
-  sentAt    DateTime?
-  readAt    DateTime?
-  createdAt DateTime            @default(now())
-  updatedAt DateTime            @updatedAt
+  id            String              @id @default(cuid())
+  userId        String
+  type          String
+  channel       NotificationChannel @default(IN_APP)
+  title         String
+  body          String
+  payload       Json                @default("{}")
+  /// Reminders carry a key so the scheduled job never sends the same one twice.
+  dedupeKey     String?
+  sentAt        DateTime?
+  readAt        DateTime?
+  /// Outbox delivery (EMAIL / SMS only).
+  attempts      Int                 @default(0)
+  nextAttemptAt DateTime            @default(now())
+  lockedUntil   DateTime?
+  failedAt      DateTime?
+  lastError     String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId, readAt])
+  @@unique([userId, channel, dedupeKey])
+  @@index([userId, channel, readAt])
+  @@index([channel, sentAt, failedAt, nextAttemptAt])
 }
 
 /// A-07. At most one OPEN dispute per booking (partial unique index in SQL).
