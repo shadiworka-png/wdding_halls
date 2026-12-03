@@ -99,6 +99,21 @@ Every event in the SPEC §5.3 matrix notifies the right people in-app (the bell 
 
 **How delivery works.** `notify()` (`src/server/notifications/notify.ts`) runs inside the same DB transaction as the event: it writes the in-app row and one outbox row per email / SMS. After the request finishes, the outbox is sent (`dispatch.ts`); a failed send is retried after 1, 5, 15 and 60 minutes and then marked failed. Concurrent senders claim rows with `FOR UPDATE SKIP LOCKED`, so nothing is sent twice. A scheduled job must call `POST /api/cron/notifications` (`Authorization: Bearer $CRON_SECRET`) every 5–15 minutes: it queues due reminders and sends anything still pending (retries, and outbox rows written outside a web request, such as by the bookings job).
 
+## Try reviews, favourites, compare, chat and date changes (Phase 8)
+
+The seed adds past, settled demo bookings with reviews (some with a hall reply), so hall ratings come from real reviews. `DEMO-0003` (customer1, completed) is left unreviewed so you can try it.
+
+1. **Favourites and compare**: as a customer, press the heart on a hall card or page (`/account/favourites` lists them). Anyone can press **قارن** on up to 3 halls; the bar at the bottom opens `/compare?halls=…`.
+2. **Review**: as `customer1@munasaba.test`, open booking `DEMO-0003` and rate it (stars, four aspects, comment, photos). It appears on the hall page with the rating summary.
+3. **Hall reply and report**: as `manager1@munasaba.test`, **التقييمات** (`/hall-dashboard/reviews`) replies once, or reports a review to the admin.
+4. **Moderation**: as `admin@munasaba.test`, **التقييمات** (`/admin/reviews`) hides, restores or dismisses reports; hall photos can be hidden from the hall review page (`/admin/halls/<id>`).
+5. **Chat**: on booking `DEMO-0001`, the customer and the hall (manager or staff) message each other; the admin can read it. Phone numbers and emails are masked until a booking is confirmed.
+6. **Date change**: on a confirmed booking at least 30 days ahead, the customer asks for another date; the new slot is held until the manager approves or declines on the booking page.
+7. **Confirmation and receipt**: **تأكيد الحجز والإيصال (PDF)** on a booking opens a printable page; save it as PDF from the print dialog.
+8. **Map**: the hall form's location step has a map; click to place the pin.
+
+Limits (review window, photos, chat, date changes) are admin settings (**الإعدادات → التقييمات وتغيير المواعيد والمحادثة**). Assumptions: `docs/DECISIONS.md` X-35 to X-41.
+
 ## Scripts
 
 | Command                           | What it does                                                                                                          |
