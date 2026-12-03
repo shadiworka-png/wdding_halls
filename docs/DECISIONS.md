@@ -19,6 +19,11 @@ Status of product and technical decisions for Munasaba. When the owner decides a
 | D-11 | Email provider | Resend, SendGrid, Amazon SES, SMTP | **Mock** provider behind `EmailProvider` (logs to console) | Notifications |
 | D-12 | File storage for photos and documents | S3-compatible (AWS S3, Cloudflare R2), local disk in dev | Local disk (`STORAGE_DIR`, default `.storage/`) behind a `StorageProvider` interface, implemented in Phase 2. Photos compressed in the browser (max edge 1600px, WebP). | Hall onboarding |
 | D-13 | Hosting | Vercel + managed Postgres, a VPS, a local cloud for data residency | Not decided; keep the app Docker-friendly | Phase 9 |
+| D-18 | Commission base | % of the retained deposit vs % of the booking total | % of the **retained deposit** (SPEC §4.3–4.4: payout = deposit − commission). At 10% this is 2.5% of the booking total | Hall finances, admin payouts (Phase 6) |
+| D-19 | Balance paid at the hall (H-10) | Record only (date + audit) vs also a `Transaction` row | Record only: `balancePaidAt` + AuditLog `BALANCE_RECORDED`; no Transaction, because the money never passes through the platform. Recorded once, no undo in the dashboard | Finances, money trail |
+| D-20 | Staff accounts (H-14) | Invite by phone (OTP sign-in) vs email + password | Invite by mobile number; the staff member signs in with OTP. A number that already belongs to a customer/manager/admin is refused (one role per account) | Staff onboarding |
+| D-21 | Report definitions (H-12) | — | Occupancy = days with a confirmed/completed booking ÷ calendar days, per hall; value = total of confirmed/completed bookings by event month. Excel export as CSV (UTF-8), PDF via the browser's print dialog | Reports |
+| D-22 | Packages and services | Delete vs switch off | Switched off, never deleted (past bookings point at them); edits go live at once like prices | Hall catalogue |
 
 ## Decided
 

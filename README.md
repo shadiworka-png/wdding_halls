@@ -23,12 +23,12 @@ npm run dev                   # http://localhost:3000
 
 All seeded accounts use the password `Munasaba@123` (override with `SEED_PASSWORD`).
 
-| Role | Sign in with | Lands on |
-|---|---|---|
-| Site admin | `admin@munasaba.test` | `/admin` |
-| Hall manager | `manager1@munasaba.test` … `manager3@munasaba.test` | `/hall-dashboard` |
-| Customer | `customer1@munasaba.test` … `customer3@munasaba.test` | `/account` |
-| Customer (phone only) | `+966500000204`, `+966500000205` via OTP | `/account` |
+| Role                  | Sign in with                                          | Lands on          |
+| --------------------- | ----------------------------------------------------- | ----------------- |
+| Site admin            | `admin@munasaba.test`                                 | `/admin`          |
+| Hall manager          | `manager1@munasaba.test` … `manager3@munasaba.test`   | `/hall-dashboard` |
+| Customer              | `customer1@munasaba.test` … `customer3@munasaba.test` | `/account`        |
+| Customer (phone only) | `+966500000204`, `+966500000205` via OTP              | `/account`        |
 
 Phone OTP uses a **mock SMS provider**: the 6-digit code is printed in the terminal running `npm run dev` (`[mock-sms] …`).
 
@@ -56,17 +56,31 @@ Uploaded files go to `.storage/` (git-ignored) through the `StorageProvider` int
 
 Timeouts (24h to pay, 48h for the hall to confirm, completion after the event) run in `runBookingTimeouts()`: on demand whenever a booking, hall calendar or hall bookings list is opened, and from a scheduled job that should call `POST /api/cron/bookings` with `Authorization: Bearer $CRON_SECRET` every few minutes. Real gateways report results to `POST /api/payments/webhook` (signature checked by the provider). All rules live in `src/server/bookings/service.ts`; percentages, timeouts and refund tiers come from `Setting`.
 
+## Try the hall manager dashboard (Phase 5)
+
+Sign in as `manager1@munasaba.test`; the dashboard (`/hall-dashboard`) has tabs for every section:
+
+1. **نظرة عامة**: paid requests waiting for you with a countdown, the next 7 days, this month's booking value, deposits held by the platform and balances still owed by customers.
+2. **الحجوزات**: filter by status, hall and event dates; open a booking for its full details, price lines and money trail; confirm, reject or cancel.
+3. **التقويم**: month view of one hall with every period, who holds it, and **إغلاق / إعادة فتح** for free periods (maintenance, offline bookings). A period with a booking can never be closed; closed periods disappear from the public calendar at once.
+4. **المالية**: per booking, deposit held, refunds, commission (on the retained deposit), the hall's share and whether it is held, due or paid out; **تسجيل استلام المتبقي** records the balance paid at the hall (audited, once). CSV export.
+5. **التقارير**: occupancy, booking value per month, top packages and cancellations for a year; export to Excel (CSV) or print / save as PDF.
+6. **الموظفون**: invite a receptionist by mobile number to some halls, optionally allowed to close dates. Staff sign in with phone + OTP (seeded example: `staff1@munasaba.test`, view only) and see bookings and the calendar only.
+7. From a hall's page, **الباقات والخدمات** (`/hall-dashboard/halls/<id>/catalog`) adds, edits and switches off packages and add-on services; changes go live at once and never change existing bookings.
+
+All rules are in `src/lib/hall-dashboard/` (pure, unit-tested) and `src/server/hall-dashboard/` (every action re-checks role, hall ownership and staff rights on the server).
+
 ## Scripts
 
-| Command | What it does |
-|---|---|
-| `npm run dev` / `build` / `start` | Next.js |
-| `npm run lint` | ESLint (also bans physical `ml-`/`mr-`/`left-`/`text-right`… classes) |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Unit tests (Vitest) |
-| `npm run test:db` | Unit + DB integration tests (needs the database) |
-| `npm run test:e2e` | Playwright against a production build (`npm run build` first, DB seeded). Run `npx playwright install chromium` once. |
-| `npm run db:seed` / `db:reset` | Seed / reset the database |
+| Command                           | What it does                                                                                                          |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev` / `build` / `start` | Next.js                                                                                                               |
+| `npm run lint`                    | ESLint (also bans physical `ml-`/`mr-`/`left-`/`text-right`… classes)                                                 |
+| `npm run typecheck`               | `tsc --noEmit`                                                                                                        |
+| `npm test`                        | Unit tests (Vitest)                                                                                                   |
+| `npm run test:db`                 | Unit + DB integration tests (needs the database)                                                                      |
+| `npm run test:e2e`                | Playwright against a production build (`npm run build` first, DB seeded). Run `npx playwright install chromium` once. |
+| `npm run db:seed` / `db:reset`    | Seed / reset the database                                                                                             |
 
 ## Project layout
 
