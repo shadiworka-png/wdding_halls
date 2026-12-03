@@ -11,6 +11,7 @@ const SECTIONS = [
   ["/admin/refunds", "refunds"],
   ["/admin/transactions", "transactions"],
   ["/admin/disputes", "disputes"],
+  ["/admin/reviews", "reviews"],
   ["/admin/users", "users"],
   ["/admin/reports", "reports"],
   ["/admin/settings", "settings"],

@@ -12,6 +12,7 @@ export const ROUTE_RULES: ReadonlyArray<{ prefix: string; roles: readonly AppRol
   { prefix: "/hall-dashboard/finances", roles: ["HALL_MANAGER"] },
   { prefix: "/hall-dashboard/reports", roles: ["HALL_MANAGER"] },
   { prefix: "/hall-dashboard/staff", roles: ["HALL_MANAGER"] },
+  { prefix: "/hall-dashboard/reviews", roles: ["HALL_MANAGER"] },
   { prefix: "/hall-dashboard/halls", roles: ["HALL_MANAGER"] },
   { prefix: "/hall-dashboard", roles: ["HALL_MANAGER", "HALL_STAFF"] },
   { prefix: "/account", roles: ["CUSTOMER"] },

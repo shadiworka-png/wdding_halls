@@ -12,6 +12,9 @@ import { dashboardLink, publicLinks } from "./nav-links";
 export async function SiteHeader() {
   const user = await getCurrentUser();
   const dash = user ? dashboardLink(user.role) : null;
+  // C-11: customers reach their saved halls from anywhere.
+  const extra =
+    user?.role === "CUSTOMER" ? [{ href: "/account/favourites", label: t.favourites.title }] : [];
   const { digits } = await getSettings();
 
   return (
@@ -31,16 +34,16 @@ export async function SiteHeader() {
                   </Link>
                 </li>
               ))}
-              {dash && (
-                <li>
+              {[...(dash ? [dash] : []), ...extra].map((l) => (
+                <li key={l.href}>
                   <Link
-                    href={dash.href}
+                    href={l.href}
                     className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-md px-3 py-2 font-medium"
                   >
-                    {dash.label}
+                    {l.label}
                   </Link>
                 </li>
-              )}
+              ))}
             </ul>
           </nav>
         </div>
@@ -74,7 +77,7 @@ export async function SiteHeader() {
           <MobileNav
             links={
               dash
-                ? [...publicLinks, dash, { href: "/profile", label: t.nav.profile }]
+                ? [...publicLinks, dash, ...extra, { href: "/profile", label: t.nav.profile }]
                 : publicLinks
             }
             signedIn={!!user}

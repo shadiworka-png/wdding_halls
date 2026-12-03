@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BookingChat } from "@/components/engagement/booking-chat";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
@@ -335,6 +336,7 @@ export default async function AdminBookingPage({ params }: Props) {
           </Card>
         </aside>
       </div>
+      <BookingChat actor={user} bookingId={raw.id} settings={settings} />
     </div>
   );
 }

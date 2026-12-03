@@ -22,6 +22,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import type { Settings } from "@/server/settings/defaults";
+import { getCurrentUser } from "@/server/auth/session";
+import { favouriteHallIds } from "@/server/favourites/service";
+import { HallCardActions } from "@/components/engagement/hall-card-actions";
+import { CompareTray } from "@/components/compare/compare-tray";
 
 export const metadata: Metadata = { title: t.halls.title };
 export const dynamic = "force-dynamic";
@@ -81,7 +85,14 @@ export default async function HallsPage({
     today,
     monthsAhead: settings.calendarMonthsAhead,
   });
-  const result = await searchHalls(filters, settings);
+  const [result, viewer] = await Promise.all([searchHalls(filters, settings), getCurrentUser()]);
+  const favourites =
+    viewer?.role === "CUSTOMER"
+      ? await favouriteHallIds(
+          viewer.id,
+          result.items.map((h) => h.id),
+        )
+      : new Set<string>();
   const chips = chipsFor(filters, settings);
   const sortHidden = [
     ...new URLSearchParams(hallFiltersQuery({ ...filters, sort: "recommended" })),
@@ -163,6 +174,9 @@ export default async function HallsPage({
                       : undefined
                   }
                   note={filters.date ? fmt(t.halls.availableOn, { date: dateLabel }) : undefined}
+                  actions={
+                    <HallCardActions hall={h} viewer={viewer} favourite={favourites.has(h.id)} />
+                  }
                 />
               ))}
             </HallGrid>
@@ -222,6 +236,7 @@ export default async function HallsPage({
           )}
         </section>
       </div>
+      <CompareTray />
     </div>
   );
 }
