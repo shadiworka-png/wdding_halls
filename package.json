@@ -13,6 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "vitest run --config vitest.db.config.ts",
+    "test:coverage": "vitest run --config vitest.db.config.ts --coverage",
+    "test:perf": "vitest run --config vitest.perf.config.ts",
     "test:e2e": "playwright test",
     "db:up": "docker compose up -d db",
     "db:migrate": "prisma migrate dev",
@@ -47,6 +49,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/eslintrc": "^3.3.7",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.3.5",
@@ -54,6 +57,7 @@
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "3.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",
     "prettier": "^3.10.1",
