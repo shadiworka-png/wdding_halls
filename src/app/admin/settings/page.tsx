@@ -10,6 +10,7 @@ import {
   CancellationForm,
   MoneySettingsForm,
   PlacesForm,
+  ReminderSettingsForm,
 } from "@/components/admin/settings-forms";
 
 export const metadata: Metadata = { title: t.admin.settings.title };
@@ -42,6 +43,7 @@ export default async function AdminSettingsPage() {
         <CalendarSettingsForm weekendDays={s.weekendDays} seasons={s.seasons} />
         <BankSettingsForm {...s.bankTransfer} />
         <PlacesForm cities={s.cities} amenities={s.amenities} />
+        <ReminderSettingsForm {...s.notificationReminders} />
       </div>
     </>
   );

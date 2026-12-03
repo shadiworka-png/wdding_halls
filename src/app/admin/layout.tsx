@@ -15,6 +15,7 @@ const SECTIONS = [
   ["/admin/reports", "reports"],
   ["/admin/settings", "settings"],
   ["/admin/content", "content"],
+  ["/admin/announcements", "announcements"],
   ["/admin/audit", "audit"],
 ] as const;
 

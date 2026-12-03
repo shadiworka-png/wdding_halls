@@ -14,6 +14,7 @@ import { resolveDispute } from "./disputes";
 import { updateSettingsSection } from "./settings";
 import { setHallFeatured } from "./content";
 import { reviewPayoutAccount } from "./payout-accounts";
+import { sendAnnouncement } from "@/server/notifications/announcements";
 
 /**
  * Server actions of the site admin (Phase 6). Each one checks the ADMIN role
@@ -118,4 +119,14 @@ export async function setHallFeaturedAction(input: unknown) {
 export async function reviewPayoutAccountAction(input: unknown) {
   const user = await admin();
   return run(() => reviewPayoutAccount(user, input));
+}
+
+/** A-11: returns how many users the announcement reached (shown in the form). */
+export async function sendAnnouncementAction(input: unknown): Promise<AdminActionResult> {
+  const user = await admin();
+  let recipients = 0;
+  const result = await run(async () => {
+    recipients = (await sendAnnouncement(user, input)).recipients;
+  });
+  return result.ok ? { ok: true, message: String(recipients) } : result;
 }

@@ -7,12 +7,19 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ProfileNameForm } from "@/components/auth/profile-name-form";
+import { NotificationPrefsForm } from "@/components/notifications/notification-prefs-form";
+import { parsePrefs } from "@/lib/notifications/channels";
+import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = { title: t.profile.title };
 
 export default async function ProfilePage() {
   const user = await requireUser();
   const { digits } = await getSettings();
+  const prefs = parsePrefs(
+    (await prisma.user.findUnique({ where: { id: user.id }, select: { notificationPrefs: true } }))
+      ?.notificationPrefs,
+  );
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
@@ -65,6 +72,19 @@ export default async function ProfilePage() {
                 </dd>
               </div>
             </dl>
+          </CardContent>
+        </Card>
+        <Card id="notifications" className="scroll-mt-24 md:col-span-2">
+          <CardHeader>
+            <CardTitle>{t.notificationPrefs.title}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <NotificationPrefsForm
+              email={prefs.email}
+              sms={prefs.sms}
+              hasEmail={!!user.email}
+              hasPhone={!!user.phone}
+            />
           </CardContent>
         </Card>
       </div>

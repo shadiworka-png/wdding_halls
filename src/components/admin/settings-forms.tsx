@@ -10,6 +10,7 @@ import type {
   CancellationTier,
   CityConfig,
   FaqItem,
+  NotificationReminders,
   SeasonRange,
   SiteContent,
 } from "@/server/settings/defaults";
@@ -488,6 +489,41 @@ export function ContentForm(props: SiteContent) {
           <Field id="c-privacy" label={c.privacy} hint={c.pagesHint} error={err.privacy}>
             <Textarea rows={8} {...bind("privacy")} />
           </Field>
+        </>
+      )}
+    </SectionForm>
+  );
+}
+
+/** S-04: when reminders go out. Lists like "7, 1"; validated on the server. */
+export function ReminderSettingsForm(props: NotificationReminders) {
+  const r = s.reminders;
+  const { v, bind } = useFields({
+    paymentHoursBefore: props.paymentHoursBefore.join("، "),
+    confirmHoursBefore: props.confirmHoursBefore.join("، "),
+    eventDaysBeforeCustomer: props.eventDaysBeforeCustomer.join("، "),
+    eventDaysBeforeHall: props.eventDaysBeforeHall.join("، "),
+    balanceDaysBefore: String(props.balanceDaysBefore),
+  });
+  const keys = [
+    "paymentHoursBefore",
+    "confirmHoursBefore",
+    "eventDaysBeforeCustomer",
+    "eventDaysBeforeHall",
+    "balanceDaysBefore",
+  ] as const;
+  return (
+    <SectionForm section="notifications" title={s.sections.notifications} values={() => v}>
+      {(err) => (
+        <>
+          <p className="text-muted-foreground text-sm">{r.hint}</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {keys.map((k) => (
+              <Field key={k} id={`set-rem-${k}`} label={r[k]} error={err[k]}>
+                <Input dir="ltr" inputMode="numeric" {...bind(k)} />
+              </Field>
+            ))}
+          </div>
         </>
       )}
     </SectionForm>
