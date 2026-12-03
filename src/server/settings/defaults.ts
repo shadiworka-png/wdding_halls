@@ -44,7 +44,25 @@ export type NotificationReminders = {
   balanceDaysBefore: number;
 };
 
-export type Settings = {
+/** Phase 8: reviews, reschedules and booking chat (C-12, C-14, C-15). */
+export type EngagementSettings = {
+  /** Days after the event a customer may still review a completed booking. */
+  reviewWindowDays: number;
+  /** Photos a customer may attach to one review. */
+  reviewMaxPhotos: number;
+  /** A reschedule must be asked at least this many days before the event. */
+  rescheduleMinDaysBefore: number;
+  /** Free reschedules a booking may use (approved requests). */
+  rescheduleMaxPerBooking: number;
+  /** Hours the hall has to answer a reschedule request before it expires. */
+  rescheduleResponseHours: number;
+  /** Days after the event the booking chat stays open. */
+  chatDaysAfterEvent: number;
+  /** Messages one person may send per booking per hour (anti-spam). */
+  chatMaxMessagesPerHour: number;
+};
+
+export type Settings = EngagementSettings & {
   depositPercent: number;
   commissionPercent: number;
   paymentTimeoutHours: number;
@@ -146,6 +164,13 @@ export const DEFAULT_SETTINGS: Settings = {
     accountName: "منصة مناسبة (حساب تجريبي)",
     iban: "SA0380000000608010167519",
   },
+  reviewWindowDays: 90,
+  reviewMaxPhotos: 4,
+  rescheduleMinDaysBefore: 30,
+  rescheduleMaxPerBooking: 1,
+  rescheduleResponseHours: 48,
+  chatDaysAfterEvent: 30,
+  chatMaxMessagesPerHour: 30,
   notificationReminders: {
     paymentHoursBefore: [6],
     confirmHoursBefore: [24, 6],

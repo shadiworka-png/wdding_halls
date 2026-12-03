@@ -21,6 +21,7 @@ import { activeAdminIds, hallStaffIds, notify } from "@/server/notifications/not
 import { getPaymentProvider } from "@/server/providers/payment";
 import { getStorage } from "@/server/storage";
 import { checkUpload } from "@/lib/files";
+import { requestReview } from "@/server/reviews/service";
 import type { Settings } from "@/server/settings/defaults";
 
 /**
@@ -979,6 +980,11 @@ export async function cancelLocked(
     },
   });
   await freeSlot(tx, booking.id);
+  // A reschedule request dies with the booking (its held slot was freed above).
+  await tx.rescheduleRequest.updateMany({
+    where: { bookingId: booking.id, status: "PENDING" },
+    data: { status: "CANCELLED", decidedAt: now },
+  });
   await writeAudit(tx, {
     actorId: actor.id,
     action: "BOOKING_CANCELLED",
@@ -1057,7 +1063,7 @@ export async function runBookingTimeouts(
   if (scope.bookingId) where.id = scope.bookingId;
   const today = parseIsoDate(todayIn(settings.timezone, now))!;
 
-  const [toExpire, toReject, toComplete] = await Promise.all([
+  const [toExpire, toReject, toComplete, reschedulesDue] = await Promise.all([
     prisma.booking.findMany({
       where: {
         ...where,
@@ -1075,6 +1081,15 @@ export async function runBookingTimeouts(
     prisma.booking.findMany({
       where: { ...where, status: "CONFIRMED", date: { lt: today } },
       select: { id: true },
+    }),
+    prisma.rescheduleRequest.findMany({
+      where: {
+        status: "PENDING",
+        deadline: { lte: now },
+        ...(scope.bookingId ? { bookingId: scope.bookingId } : {}),
+        ...(scope.hallId ? { booking: { hallId: scope.hallId } } : {}),
+      },
+      select: { id: true, bookingId: true },
     }),
   ]);
 
@@ -1135,6 +1150,12 @@ export async function runBookingTimeouts(
       if (b.status !== "CONFIRMED" || b.date >= today) return;
       const next = transition(b.status, "EVENT_PASSED");
       await tx.booking.update({ where: { id }, data: { status: next } });
+      // A reschedule still pending when the event passes is void: free its held slot.
+      await tx.calendarSlot.deleteMany({ where: { bookingId: id, state: "PENDING" } });
+      await tx.rescheduleRequest.updateMany({
+        where: { bookingId: id, status: "PENDING" },
+        data: { status: "CANCELLED", decidedAt: now },
+      });
       await writeAudit(tx, {
         actorId: null,
         action: "BOOKING_COMPLETED",
@@ -1143,11 +1164,52 @@ export async function runBookingTimeouts(
         before: { status: b.status },
         after: { status: next },
       });
+      // S-03: ask the customer to rate the hall.
+      await requestReview(tx, b);
       completed++;
     });
   }
 
-  return { expired, rejected, completed };
+  // C-15: reschedule requests the hall did not answer in time.
+  let reschedulesExpired = 0;
+  for (const r of reschedulesDue) {
+    await prisma.$transaction(async (tx) => {
+      const b = await lockBooking(tx, r.bookingId);
+      const req = await tx.rescheduleRequest.findUniqueOrThrow({ where: { id: r.id } });
+      if (req.status !== "PENDING" || req.deadline > now) return;
+      await tx.rescheduleRequest.update({
+        where: { id: req.id },
+        data: { status: "EXPIRED", decidedAt: now },
+      });
+      await tx.calendarSlot.deleteMany({
+        where: {
+          hallId: b.hallId,
+          date: req.toDate,
+          period: req.toPeriod,
+          bookingId: b.id,
+          state: "PENDING",
+        },
+      });
+      await writeAudit(tx, {
+        actorId: null,
+        action: "RESCHEDULE_EXPIRED",
+        entityType: "Booking",
+        entityId: b.id,
+        after: { requestId: req.id },
+      });
+      const vars = describeBooking(b, settings);
+      await notify(tx, {
+        userIds: [b.customerId, b.hall.managerId],
+        type: "RESCHEDULE_EXPIRED",
+        title: t.notifications.rescheduleExpiredTitle,
+        body: fmt(t.notifications.rescheduleExpiredBody, vars),
+        payload: { bookingId: b.id, href: bookingPath(b.code) },
+      });
+      reschedulesExpired++;
+    });
+  }
+
+  return { expired, rejected, completed, reschedulesExpired };
 }
 
 /** Days from today (platform time zone) to an event date; for display. */
