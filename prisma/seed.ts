@@ -2,9 +2,9 @@
  * Development seed. ALL DATA IS FICTIONAL (public repository): names, emails
  * on the reserved .test domain, and phone numbers in an unassigned test range.
  *
- *   1 admin · 3 hall managers · 8 approved halls in 3 cities · 5 customers
+ *   1 admin · 3 hall managers · 1 hall staff · 8 approved halls in 3 cities · 5 customers
  *   1 hall application under review (with fictional sample PDF documents)
- *   demo calendar: a few blocked dates and two demo bookings (codes DEMO-…),
+ *   demo calendar: a few blocked dates and four demo bookings (codes DEMO-…),
  *   relative to today, so every calendar state can be seen
  *   default Settings (deposit 25%, commission 10%, timeouts, cancellation tiers, SAR)
  *
@@ -201,7 +201,7 @@ async function main() {
     name: string;
     email?: string;
     phone?: string;
-    role: "ADMIN" | "HALL_MANAGER" | "CUSTOMER";
+    role: "ADMIN" | "HALL_MANAGER" | "HALL_STAFF" | "CUSTOMER";
     phoneVerified?: boolean;
     withPassword?: boolean;
   }) => {
@@ -243,6 +243,15 @@ async function main() {
       phoneVerified: true,
     }),
   ]);
+
+  // Hall staff (Phase 5): linked to the first hall in seedDemoCalendar().
+  await upsertUser({
+    name: "منى السبيعي",
+    email: "staff1@munasaba.test",
+    phone: "+966500000301",
+    role: "HALL_STAFF",
+    phoneVerified: true,
+  });
 
   await Promise.all([
     upsertUser({
@@ -431,21 +440,28 @@ async function seedDemoCalendar() {
     });
   }
 
-  const bookings = [
-    { code: "DEMO-0001", days: 9, period: "EVENING" as Period, status: "CONFIRMED" as const },
-    {
-      code: "DEMO-0002",
-      days: 16,
-      period: "FULL_DAY" as Period,
-      status: "AWAITING_HALL_CONFIRMATION" as const,
-    },
+  type DemoStatus = "CONFIRMED" | "AWAITING_HALL_CONFIRMATION" | "COMPLETED" | "CANCELLED";
+  const bookings: { code: string; days: number; period: Period; status: DemoStatus }[] = [
+    { code: "DEMO-0001", days: 9, period: "EVENING", status: "CONFIRMED" },
+    { code: "DEMO-0002", days: 16, period: "FULL_DAY", status: "AWAITING_HALL_CONFIRMATION" },
+    // Phase 5 demo (finances and reports): a past event with the balance paid at
+    // the hall, and a customer cancellation 20 days ahead (50% refund tier).
+    { code: "DEMO-0003", days: -12, period: "EVENING", status: "COMPLETED" },
+    { code: "DEMO-0004", days: 20, period: "MORNING", status: "CANCELLED" },
   ];
+  const goldPackage = await prisma.package.findFirst({
+    where: { hallId: hall.id, name: "الباقة الذهبية" },
+  });
   for (const b of bookings) {
     const date = addDays(today, b.days);
     const hallPrice = priceFor(pricing, b.period, dayTypeFor(date, s));
     if (hallPrice === null) continue;
-    const depositAmount = Math.round((hallPrice * s.depositPercent) / 100);
+    const pkg = b.status === "COMPLETED" ? goldPackage : null;
+    const total = hallPrice + (pkg?.price ?? 0);
+    const depositAmount = Math.round((total * s.depositPercent) / 100);
     const now = new Date();
+    const confirmed = b.status === "CONFIRMED" || b.status === "COMPLETED";
+    const refundAmount = b.status === "CANCELLED" ? Math.round(depositAmount / 2) : null;
     const booking = await prisma.booking.create({
       data: {
         code: b.code,
@@ -454,17 +470,23 @@ async function seedDemoCalendar() {
         date: parseIsoDate(date)!,
         period: b.period,
         guests: 300,
+        packageId: pkg?.id ?? null,
         hallPrice,
-        total: hallPrice,
+        packagePrice: pkg?.price ?? 0,
+        total,
         depositPercent: s.depositPercent,
         commissionPercent: s.commissionPercent,
         depositAmount,
-        balanceAmount: hallPrice - depositAmount,
+        balanceAmount: total - depositAmount,
+        balancePaidAt: b.status === "COMPLETED" ? now : null,
         currency: s.currency,
         status: b.status,
         paidAt: now,
         confirmDeadline: new Date(now.getTime() + s.confirmTimeoutHours * 3_600_000),
-        confirmedAt: b.status === "CONFIRMED" ? now : null,
+        confirmedAt: confirmed || b.status === "CANCELLED" ? now : null,
+        cancelledBy: b.status === "CANCELLED" ? "CUSTOMER" : null,
+        cancelledAt: b.status === "CANCELLED" ? now : null,
+        refundAmount,
       },
     });
     await prisma.transaction.create({
@@ -479,18 +501,44 @@ async function seedDemoCalendar() {
         gatewayRef: `mock_${b.code}`,
       },
     });
+    if (refundAmount) {
+      await prisma.transaction.create({
+        data: {
+          bookingId: booking.id,
+          hallId: hall.id,
+          type: "REFUND",
+          amount: refundAmount,
+          currency: s.currency,
+          method: "GATEWAY",
+          status: "SUCCEEDED",
+          gatewayRef: `mock_refund_${b.code}`,
+        },
+      });
+    }
+    if (b.status === "CANCELLED") continue; // a cancelled booking frees its slot
+    const state = confirmed ? "BOOKED" : "PENDING";
     await prisma.calendarSlot.upsert({
       where: {
         hallId_date_period: { hallId: hall.id, date: parseIsoDate(date)!, period: b.period },
       },
-      update: { state: b.status === "CONFIRMED" ? "BOOKED" : "PENDING", bookingId: booking.id },
+      update: { state, bookingId: booking.id, reason: null },
       create: {
         hallId: hall.id,
         date: parseIsoDate(date)!,
         period: b.period,
-        state: b.status === "CONFIRMED" ? "BOOKED" : "PENDING",
+        state,
         bookingId: booking.id,
       },
+    });
+  }
+
+  // Phase 5 demo: a receptionist on this hall, view-only (no date blocking).
+  const staff = await prisma.user.findUnique({ where: { email: "staff1@munasaba.test" } });
+  if (staff) {
+    await prisma.hallStaff.upsert({
+      where: { hallId_userId: { hallId: hall.id, userId: staff.id } },
+      update: { canBlockDates: false },
+      create: { hallId: hall.id, userId: staff.id, canBlockDates: false },
     });
   }
 }
