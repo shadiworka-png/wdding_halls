@@ -3,6 +3,7 @@ import { isIsoDate } from "@/lib/dates";
 import { isValidIban, normalizeIban } from "@/lib/admin/iban";
 import { DISPUTE_ACTIONS } from "@/lib/admin/disputes";
 import { idSchema, riyalsToMinor } from "./hall";
+import { reminderSettingsSchema } from "./notifications";
 
 /**
  * Zod schemas for the site admin (Phase 6) and the bank-transfer / dispute /
@@ -192,6 +193,7 @@ export const SETTINGS_SECTIONS = {
   bank: bankSettingsSchema,
   places: placesSettingsSchema,
   content: contentSettingsSchema,
+  notifications: reminderSettingsSchema,
 } as const;
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 

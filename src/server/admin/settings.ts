@@ -26,12 +26,15 @@ const SECTION_KEYS: Record<SettingsSection, (keyof Settings)[]> = {
   bank: ["bankTransfer"],
   places: ["cities", "amenities"],
   content: ["siteContent"],
+  notifications: ["notificationReminders"],
 };
 
 /** The section's new values as Setting rows (key -> value). */
 function toRows(section: SettingsSection, data: Record<string, unknown>): Partial<Settings> {
   if (section === "bank") return { bankTransfer: data as Settings["bankTransfer"] };
   if (section === "content") return { siteContent: data as Settings["siteContent"] };
+  if (section === "notifications")
+    return { notificationReminders: data as Settings["notificationReminders"] };
   return data as Partial<Settings>;
 }
 
