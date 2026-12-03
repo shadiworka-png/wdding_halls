@@ -4,6 +4,8 @@
  *
  *   1 admin · 3 hall managers · 8 approved halls in 3 cities · 5 customers
  *   1 hall application under review (with fictional sample PDF documents)
+ *   demo calendar: a few blocked dates and two demo bookings (codes DEMO-…),
+ *   relative to today, so every calendar state can be seen
  *   default Settings (deposit 25%, commission 10%, timeouts, cancellation tiers, SAR)
  *
  * Every seeded password is SEED_PASSWORD (default "Munasaba@123").
@@ -19,6 +21,8 @@ import bcrypt from "bcryptjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DEFAULT_SETTINGS } from "../src/server/settings/defaults";
+import { addDays, parseIsoDate, todayIn } from "../src/lib/dates";
+import { dayTypeFor, priceFor, type PriceRow } from "../src/lib/halls/pricing";
 
 const prisma = new PrismaClient();
 const PASSWORD = process.env.SEED_PASSWORD ?? "Munasaba@123";
@@ -272,6 +276,12 @@ async function main() {
     }),
   ]);
 
+  // Demo bookings are recreated each run (removed first so their halls can be too).
+  const demo = { code: { startsWith: "DEMO-" } };
+  await prisma.calendarSlot.deleteMany({ where: { booking: demo } });
+  await prisma.transaction.deleteMany({ where: { booking: demo } });
+  await prisma.booking.deleteMany({ where: demo });
+
   // Halls (recreated each run so the seed stays idempotent)
   await prisma.hall.deleteMany({
     where: { slug: { in: halls.map((h) => h.slug) }, bookings: { none: {} } },
@@ -345,6 +355,7 @@ async function main() {
   }
 
   await seedApplicationUnderReview(managers[2]!.id);
+  await seedDemoCalendar();
 
   const counts = {
     users: await prisma.user.count(),
@@ -378,6 +389,110 @@ function samplePdf(title: string): Buffer {
   body += offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("");
   body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(body, "latin1");
+}
+
+/**
+ * Phase 3 demo: blocked dates and two demo bookings on the first seeded hall,
+ * relative to today, so the calendar shows every state (available, partly
+ * available, pending, booked, closed). Booking amounts follow the settings.
+ */
+async function seedDemoCalendar() {
+  const s = DEFAULT_SETTINGS;
+  const today = todayIn(s.timezone);
+  const hall = await prisma.hall.findUnique({
+    where: { slug: halls[0]!.slug },
+    include: { pricing: true },
+  });
+  const customer = await prisma.user.findUnique({ where: { email: "customer1@munasaba.test" } });
+  if (!hall || !customer) return;
+  const pricing = hall.pricing as PriceRow[];
+
+  const blocks: { days: number; period: Period; reason: string }[] = [
+    { days: 5, period: "MORNING", reason: "صيانة" },
+    { days: 23, period: "FULL_DAY", reason: "مناسبة خاصة للقاعة" },
+  ];
+  for (const b of blocks) {
+    await prisma.calendarSlot.upsert({
+      where: {
+        hallId_date_period: {
+          hallId: hall.id,
+          date: parseIsoDate(addDays(today, b.days))!,
+          period: b.period,
+        },
+      },
+      update: { state: "CLOSED", reason: b.reason, bookingId: null },
+      create: {
+        hallId: hall.id,
+        date: parseIsoDate(addDays(today, b.days))!,
+        period: b.period,
+        state: "CLOSED",
+        reason: b.reason,
+      },
+    });
+  }
+
+  const bookings = [
+    { code: "DEMO-0001", days: 9, period: "EVENING" as Period, status: "CONFIRMED" as const },
+    {
+      code: "DEMO-0002",
+      days: 16,
+      period: "FULL_DAY" as Period,
+      status: "AWAITING_HALL_CONFIRMATION" as const,
+    },
+  ];
+  for (const b of bookings) {
+    const date = addDays(today, b.days);
+    const hallPrice = priceFor(pricing, b.period, dayTypeFor(date, s));
+    if (hallPrice === null) continue;
+    const depositAmount = Math.round((hallPrice * s.depositPercent) / 100);
+    const now = new Date();
+    const booking = await prisma.booking.create({
+      data: {
+        code: b.code,
+        customerId: customer.id,
+        hallId: hall.id,
+        date: parseIsoDate(date)!,
+        period: b.period,
+        guests: 300,
+        hallPrice,
+        total: hallPrice,
+        depositPercent: s.depositPercent,
+        commissionPercent: s.commissionPercent,
+        depositAmount,
+        balanceAmount: hallPrice - depositAmount,
+        currency: s.currency,
+        status: b.status,
+        paidAt: now,
+        confirmDeadline: new Date(now.getTime() + s.confirmTimeoutHours * 3_600_000),
+        confirmedAt: b.status === "CONFIRMED" ? now : null,
+      },
+    });
+    await prisma.transaction.create({
+      data: {
+        bookingId: booking.id,
+        hallId: hall.id,
+        type: "DEPOSIT",
+        amount: depositAmount,
+        currency: s.currency,
+        method: "GATEWAY",
+        status: "SUCCEEDED",
+        gatewayRef: `mock_${b.code}`,
+      },
+    });
+    await prisma.calendarSlot.upsert({
+      where: {
+        hallId_date_period: { hallId: hall.id, date: parseIsoDate(date)!, period: b.period },
+      },
+      update: { state: b.status === "CONFIRMED" ? "BOOKED" : "PENDING", bookingId: booking.id },
+      create: {
+        hallId: hall.id,
+        date: parseIsoDate(date)!,
+        period: b.period,
+        state: b.status === "CONFIRMED" ? "BOOKED" : "PENDING",
+        bookingId: booking.id,
+      },
+    });
+  }
 }
 
 /** One application waiting in the admin review queue (Phase 2 demo). */
