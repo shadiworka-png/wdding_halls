@@ -107,7 +107,11 @@ export default async function EditHallStepPage({ params }: { params: Promise<Par
           <PhotoManager
             hallId={hall.id}
             hallName={hall.name}
-            photos={hall.photos.map((p) => ({ id: p.id, url: p.url }))}
+            photos={hall.photos.map((p) => ({
+              id: p.id,
+              url: p.url,
+              hidden: p.status === "HIDDEN",
+            }))}
             min={settings.minHallPhotos}
             max={settings.maxHallPhotos}
             digits={settings.digits}

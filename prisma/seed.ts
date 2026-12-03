@@ -6,6 +6,8 @@
  *   1 hall application under review (with fictional sample PDF documents)
  *   demo calendar: a few blocked dates and four demo bookings (codes DEMO-…),
  *   relative to today, so every calendar state can be seen
+ *   past settled bookings with reviews (DEMO-R…), some with a hall reply; hall
+ *   ratings are computed from these reviews (DEMO-0003 stays unreviewed to try it)
  *   default Settings (deposit 25%, commission 10%, timeouts, cancellation tiers, SAR)
  *
  * Every seeded password is SEED_PASSWORD (default "Munasaba@123").
@@ -41,7 +43,6 @@ type HallSeed = {
   /** Evening weekday price in riyals; other prices derive from it. */
   base: number;
   featured: boolean;
-  rating: [number, number];
   amenities: string[];
   description: string;
 };
@@ -59,7 +60,6 @@ const halls: HallSeed[] = [
     capacity: [150, 600],
     base: 28000,
     featured: true,
-    rating: [4.8, 36],
     amenities: ["مواقف سيارات", "جناح للعروس", "إضاءة مسرحية", "نظام صوت", "مدخل لذوي الإعاقة"],
     description:
       "قاعة فاخرة بثريات كريستالية وسقف مرتفع، تناسب حفلات الزفاف الكبيرة مع جناح خاص للعروس.",
@@ -76,7 +76,6 @@ const halls: HallSeed[] = [
     capacity: [200, 800],
     base: 35000,
     featured: true,
-    rating: [4.6, 52],
     amenities: ["مواقف سيارات", "جناح للعروس", "كوشة", "خدمة ضيافة", "غرفة تجهيز"],
     description: "قصر أفراح بتصميم كلاسيكي وحدائق داخلية، بقسم نسائي مستقل وخدمة ضيافة متكاملة.",
   },
@@ -92,7 +91,6 @@ const halls: HallSeed[] = [
     capacity: [100, 400],
     base: 18000,
     featured: false,
-    rating: [4.3, 18],
     amenities: ["مواقف سيارات", "نظام صوت", "مجلس خارجي"],
     description: "قاعة رجال عصرية بمجلس خارجي وتجهيزات صوت حديثة، مناسبة للعشاء والاستقبال.",
   },
@@ -108,7 +106,6 @@ const halls: HallSeed[] = [
     capacity: [250, 900],
     base: 40000,
     featured: true,
-    rating: [4.9, 64],
     amenities: ["إطلالة بحرية", "جناح للعروس", "إضاءة مسرحية", "خدمة صف السيارات", "نظام صوت"],
     description: "قاعة بطابع أندلسي وإطلالة على البحر، بأقسام مرنة تتسع لحفلات كبيرة.",
   },
@@ -124,7 +121,6 @@ const halls: HallSeed[] = [
     capacity: [120, 500],
     base: 22000,
     featured: false,
-    rating: [4.5, 27],
     amenities: ["كوشة", "غرفة تجهيز", "خدمة ضيافة", "مواقف سيارات"],
     description: "قصر نسائي أنيق بزخارف وردية ناعمة وكوشة قابلة للتخصيص.",
   },
@@ -140,7 +136,6 @@ const halls: HallSeed[] = [
     capacity: [80, 350],
     base: 15000,
     featured: true,
-    rating: [4.4, 21],
     amenities: ["مساحة خارجية", "إضاءة حدائق", "خيمة مكيفة", "مواقف سيارات"],
     description:
       "حديقة مفتوحة بإضاءة دافئة وخيمة مكيفة، مثالية للحفلات المسائية الصغيرة والمتوسطة.",
@@ -157,7 +152,6 @@ const halls: HallSeed[] = [
     capacity: [150, 700],
     base: 26000,
     featured: true,
-    rating: [4.7, 40],
     amenities: ["جناح للعروس", "إضاءة مسرحية", "نظام صوت", "مدخل لذوي الإعاقة", "مواقف سيارات"],
     description: "قاعة متعددة الاستخدامات بتصميم معاصر وخيارات تقسيم بين الرجال والنساء.",
   },
@@ -173,7 +167,6 @@ const halls: HallSeed[] = [
     capacity: [100, 450],
     base: 17000,
     featured: false,
-    rating: [0, 0],
     amenities: ["كوشة", "غرفة تجهيز", "خدمة ضيافة"],
     description: "قاعة نسائية دافئة بأسعار مناسبة وخدمة ضيافة من فريق القاعة.",
   },
@@ -287,6 +280,9 @@ async function main() {
 
   // Demo bookings are recreated each run (removed first so their halls can be too).
   const demo = { code: { startsWith: "DEMO-" } };
+  await prisma.review.deleteMany({ where: { booking: demo } });
+  await prisma.bookingMessage.deleteMany({ where: { booking: demo } });
+  await prisma.rescheduleRequest.deleteMany({ where: { booking: demo } });
   await prisma.calendarSlot.deleteMany({ where: { booking: demo } });
   await prisma.transaction.deleteMany({ where: { booking: demo } });
   await prisma.booking.deleteMany({ where: demo });
@@ -316,8 +312,6 @@ async function main() {
         amenities: h.amenities,
         status: "APPROVED",
         featured: h.featured,
-        ratingAvg: h.rating[0],
-        ratingCount: h.rating[1],
         photos: {
           create: [0, 1, 2, 3].map((n) => ({
             url: `https://picsum.photos/seed/munasaba-${i + 1}-${n + 1}/1200/800`,
@@ -365,6 +359,7 @@ async function main() {
 
   await seedApplicationUnderReview(managers[2]!.id);
   await seedDemoCalendar();
+  await seedDemoReviews();
 
   const counts = {
     users: await prisma.user.count(),
@@ -539,6 +534,153 @@ async function seedDemoCalendar() {
       where: { hallId_userId: { hallId: hall.id, userId: staff.id } },
       update: { canBlockDates: false },
       create: { hallId: hall.id, userId: staff.id, canBlockDates: false },
+    });
+  }
+}
+
+/** Fictional review texts (rating, aspects, comment, optional hall reply). */
+const demoReviews: {
+  rating: number;
+  sub: [number, number, number, number];
+  comment: string;
+  reply?: string;
+}[] = [
+  {
+    rating: 5,
+    sub: [5, 5, 4, 5],
+    comment: "تنظيم رائع وفريق متعاون من أول يوم حتى نهاية الحفل، والقاعة أجمل من الصور.",
+    reply: "شكرًا لكم، سعدنا بخدمتكم ونتمنى لكم حياة سعيدة.",
+  },
+  {
+    rating: 4,
+    sub: [4, 5, 4, 4],
+    comment: "القاعة نظيفة والضيافة ممتازة، فقط المواقف كانت مزدحمة قليلًا وقت الدخول.",
+  },
+  {
+    rating: 5,
+    sub: [5, 4, 5, 5],
+    comment: "السعر مناسب مقارنة بالخدمة، والإضاءة والكوشة كانت كما اتفقنا تمامًا.",
+  },
+  {
+    rating: 3,
+    sub: [4, 3, 3, 4],
+    comment: "التجربة جيدة بشكل عام لكن تأخر تجهيز العشاء نصف ساعة عن الموعد.",
+    reply: "نعتذر عن التأخير، وقد راجعنا ترتيب فريق الضيافة حتى لا يتكرر ذلك.",
+  },
+  {
+    rating: 4,
+    sub: [5, 4, 4, 3],
+    comment: "مكان راقٍ وتعامل محترم، والموقع بعيد قليلًا عن وسط المدينة.",
+  },
+];
+
+/**
+ * Phase 8 demo: two or three past events per hall (all but the last, which
+ * stays new and unrated), settled (deposit, commission, payout) and reviewed.
+ * The hall's rating is then computed from its public reviews, as in the app.
+ */
+async function seedDemoReviews() {
+  const s = DEFAULT_SETTINGS;
+  const today = todayIn(s.timezone);
+  const customers = await prisma.user.findMany({
+    where: { role: "CUSTOMER" },
+    orderBy: { createdAt: "asc" },
+  });
+  const reviewers = customers.filter((c) => c.email !== "customer1@munasaba.test");
+  if (reviewers.length === 0) return;
+  const aspects = ["cleanliness", "service", "value", "location"] as const;
+  let n = 0;
+  for (const [i, seed] of halls.slice(0, -1).entries()) {
+    const hall = await prisma.hall.findUnique({
+      where: { slug: seed.slug },
+      include: { pricing: true },
+    });
+    if (!hall) continue;
+    const count = 2 + (i % 2);
+    for (let k = 0; k < count; k++) {
+      const r = demoReviews[(i + k) % demoReviews.length]!;
+      const customer = reviewers[(i + k) % reviewers.length]!;
+      const date = addDays(today, -(30 + 21 * k + i));
+      const period: Period = "EVENING";
+      const total = priceFor(hall.pricing as PriceRow[], period, dayTypeFor(date, s));
+      if (total === null) continue;
+      const depositAmount = Math.round((total * s.depositPercent) / 100);
+      const commission = Math.min(
+        Math.round((total * s.commissionPercent) / 100),
+        depositAmount,
+      );
+      const eventAt = parseIsoDate(date)!;
+      const code = `DEMO-R${String(++n).padStart(3, "0")}`;
+      const booking = await prisma.booking.create({
+        data: {
+          code,
+          customerId: customer.id,
+          hallId: hall.id,
+          date: eventAt,
+          period,
+          guests: 250,
+          hallPrice: total,
+          total,
+          depositPercent: s.depositPercent,
+          commissionPercent: s.commissionPercent,
+          depositAmount,
+          balanceAmount: total - depositAmount,
+          balancePaidAt: eventAt,
+          currency: s.currency,
+          status: "COMPLETED",
+          paidAt: eventAt,
+          confirmDeadline: eventAt,
+          confirmedAt: eventAt,
+        },
+      });
+      const tx = (type: "DEPOSIT" | "COMMISSION" | "PAYOUT", amount: number) => ({
+        bookingId: booking.id,
+        hallId: hall.id,
+        type,
+        amount,
+        currency: s.currency,
+        method: type === "DEPOSIT" ? ("GATEWAY" as const) : ("BANK_TRANSFER" as const),
+        status: "SUCCEEDED" as const,
+        gatewayRef: `mock_${type.toLowerCase()}_${code}`,
+      });
+      await prisma.transaction.createMany({
+        data: [
+          tx("DEPOSIT", depositAmount),
+          tx("COMMISSION", commission),
+          tx("PAYOUT", depositAmount - commission),
+        ].filter((t) => t.amount > 0),
+      });
+      await prisma.calendarSlot.upsert({
+        where: { hallId_date_period: { hallId: hall.id, date: eventAt, period } },
+        update: { state: "BOOKED", bookingId: booking.id, reason: null },
+        create: { hallId: hall.id, date: eventAt, period, state: "BOOKED", bookingId: booking.id },
+      });
+      const reviewedAt = new Date(eventAt.getTime() + 2 * 86_400_000);
+      await prisma.review.create({
+        data: {
+          bookingId: booking.id,
+          hallId: hall.id,
+          customerId: customer.id,
+          rating: r.rating,
+          subRatings: Object.fromEntries(aspects.map((a, j) => [a, r.sub[j]!])),
+          comment: r.comment,
+          hallReply: r.reply ?? null,
+          hallRepliedAt: r.reply ? new Date(reviewedAt.getTime() + 86_400_000) : null,
+          createdAt: reviewedAt,
+        },
+      });
+    }
+    const agg = await prisma.review.aggregate({
+      where: { hallId: hall.id, status: { in: ["VISIBLE", "FLAGGED"] } },
+      _avg: { rating: true },
+      _count: { _all: true },
+    });
+    await prisma.hall.update({
+      where: { id: hall.id },
+      data: {
+        ratingAvg: Math.round((agg._avg.rating ?? 0) * 100) / 100,
+        ratingCount: agg._count._all,
+      },
     });
   }
 }

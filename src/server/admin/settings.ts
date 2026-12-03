@@ -27,6 +27,15 @@ const SECTION_KEYS: Record<SettingsSection, (keyof Settings)[]> = {
   places: ["cities", "amenities"],
   content: ["siteContent"],
   notifications: ["notificationReminders"],
+  engagement: [
+    "reviewWindowDays",
+    "reviewMaxPhotos",
+    "rescheduleMinDaysBefore",
+    "rescheduleMaxPerBooking",
+    "rescheduleResponseHours",
+    "chatDaysAfterEvent",
+    "chatMaxMessagesPerHour",
+  ],
 };
 
 /** The section's new values as Setting rows (key -> value). */

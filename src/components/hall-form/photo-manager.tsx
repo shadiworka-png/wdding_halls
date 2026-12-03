@@ -13,26 +13,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/auth/form-error";
+import { compressPhoto as compress } from "@/lib/image-compress";
 import { useHallAction } from "./use-hall-action";
-
-const MAX_EDGE = 1600;
-
-/** Resizes and re-encodes a photo in the browser before upload (falls back to the original). */
-async function compress(file: File): Promise<Blob> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/webp", 0.82));
-    return blob && blob.size < file.size ? blob : file;
-  } catch {
-    return file;
-  }
-}
 
 export function PhotoManager({
   hallId,
@@ -44,7 +26,7 @@ export function PhotoManager({
 }: {
   hallId: string;
   hallName: string;
-  photos: { id: string; url: string }[];
+  photos: { id: string; url: string; hidden?: boolean }[];
   min: number;
   max: number;
   digits: DigitStyle;
@@ -138,6 +120,11 @@ export function PhotoManager({
                 {i === 0 && (
                   <Badge className="absolute start-2 top-2" variant="primary">
                     {t.hallForm.cover}
+                  </Badge>
+                )}
+                {p.hidden && (
+                  <Badge className="absolute end-2 top-2" variant="danger">
+                    {t.hallForm.photoHiddenByAdmin}
                   </Badge>
                 )}
               </div>

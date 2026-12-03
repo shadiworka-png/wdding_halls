@@ -123,6 +123,23 @@ enum NotificationChannel {
   SMS
 }
 
+/// C-15: a customer's request to move a confirmed booking to another date (Phase 8).
+enum RescheduleStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  /// The hall did not answer before the deadline.
+  EXPIRED
+  /// Withdrawn by the customer, or the booking ended (cancelled) while it was pending.
+  CANCELLED
+}
+
+/// Which side of a booking wrote a chat message (C-14).
+enum MessageSide {
+  CUSTOMER
+  HALL
+}
+
 enum DisputeStatus {
   OPEN
   RESOLVED
@@ -151,17 +168,19 @@ model User {
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 
-  managedHalls     Hall[]         @relation("HallManager")
+  managedHalls     Hall[]              @relation("HallManager")
   staffOf          HallStaff[]
-  bookings         Booking[]      @relation("BookingCustomer")
+  bookings         Booking[]           @relation("BookingCustomer")
   reviews          Review[]
   favourites       Favourite[]
   notifications    Notification[]
-  auditLogs        AuditLog[]     @relation("AuditActor")
-  verifiedDocs     HallDocument[] @relation("DocVerifier")
-  transactions     Transaction[]  @relation("TransactionCreator")
+  auditLogs        AuditLog[]          @relation("AuditActor")
+  verifiedDocs     HallDocument[]      @relation("DocVerifier")
+  transactions     Transaction[]       @relation("TransactionCreator")
   disputesOpened   Dispute[]
-  disputesResolved Dispute[]      @relation("DisputeResolver")
+  disputesResolved Dispute[]           @relation("DisputeResolver")
+  reschedules      RescheduleRequest[] @relation("RescheduleRequester")
+  messages         BookingMessage[]
 }
 
 model HallStaff {
@@ -384,14 +403,16 @@ model Booking {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  customer     User             @relation("BookingCustomer", fields: [customerId], references: [id])
-  hall         Hall             @relation(fields: [hallId], references: [id])
-  package      Package?         @relation(fields: [packageId], references: [id])
+  customer     User                @relation("BookingCustomer", fields: [customerId], references: [id])
+  hall         Hall                @relation(fields: [hallId], references: [id])
+  package      Package?            @relation(fields: [packageId], references: [id])
   services     BookingService[]
   transactions Transaction[]
   review       Review?
   slots        CalendarSlot[]
   disputes     Dispute[]
+  reschedules  RescheduleRequest[]
+  messages     BookingMessage[]
 
   @@index([hallId, date])
   @@index([customerId])
@@ -453,7 +474,14 @@ model Review {
   photos        String[]     @default([])
   hallReply     String?
   hallRepliedAt DateTime?
+  /// VISIBLE and FLAGGED reviews are public (a flag waits for the admin); HIDDEN ones are not.
   status        ReviewStatus @default(VISIBLE)
+  /// Why the hall manager reported the review (A-08).
+  flagReason    String?
+  flaggedAt     DateTime?
+  /// Why the admin hid it (shown to the author).
+  hiddenReason  String?
+  moderatedAt   DateTime?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
@@ -461,7 +489,8 @@ model Review {
   hall     Hall    @relation(fields: [hallId], references: [id])
   customer User    @relation(fields: [customerId], references: [id])
 
-  @@index([hallId, status])
+  @@index([hallId, status, createdAt])
+  @@index([status, flaggedAt])
 }
 
 model Favourite {
@@ -505,6 +534,53 @@ model Notification {
   @@unique([userId, channel, dedupeKey])
   @@index([userId, channel, readAt])
   @@index([channel, sentAt, failedAt, nextAttemptAt])
+}
+
+/// C-15: one free move of a confirmed booking to another free date at the
+/// same hall, asked at least `rescheduleMinDaysBefore` days ahead and approved
+/// by the hall. While PENDING the new slot is held (CalendarSlot PENDING
+/// pointing at the booking). At most one PENDING per booking (partial unique
+/// index in SQL).
+model RescheduleRequest {
+  id            String           @id @default(cuid())
+  bookingId     String
+  requestedById String
+  fromDate      DateTime         @db.Date
+  fromPeriod    Period
+  toDate        DateTime         @db.Date
+  toPeriod      Period
+  note          String?
+  status        RescheduleStatus @default(PENDING)
+  /// The hall must answer before this, or the request expires.
+  deadline      DateTime
+  declineReason String?
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  booking     Booking @relation(fields: [bookingId], references: [id])
+  requestedBy User    @relation("RescheduleRequester", fields: [requestedById], references: [id])
+
+  @@index([bookingId])
+  @@index([status, deadline])
+}
+
+/// C-14: in-platform chat between the customer and the hall about one booking.
+model BookingMessage {
+  id        String      @id @default(cuid())
+  bookingId String
+  senderId  String
+  side      MessageSide
+  body      String
+  /// When the other side first saw it.
+  readAt    DateTime?
+  createdAt DateTime    @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+  sender  User    @relation(fields: [senderId], references: [id])
+
+  @@index([bookingId, createdAt])
 }
 
 /// A-07. At most one OPEN dispute per booking (partial unique index in SQL).

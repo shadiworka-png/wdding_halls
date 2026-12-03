@@ -82,6 +82,7 @@ describe("sectionsFor", () => {
       "calendar",
       "finances",
       "reports",
+      "reviews",
       "staff",
     ]);
   });

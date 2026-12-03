@@ -51,6 +51,7 @@ export const DASHBOARD_SECTIONS = [
   { key: "calendar", href: "/hall-dashboard/calendar", roles: ["HALL_MANAGER", "HALL_STAFF"] },
   { key: "finances", href: "/hall-dashboard/finances", roles: ["HALL_MANAGER"] },
   { key: "reports", href: "/hall-dashboard/reports", roles: ["HALL_MANAGER"] },
+  { key: "reviews", href: "/hall-dashboard/reviews", roles: ["HALL_MANAGER"] },
   { key: "staff", href: "/hall-dashboard/staff", roles: ["HALL_MANAGER"] },
 ] as const;
 

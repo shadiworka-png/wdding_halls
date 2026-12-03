@@ -21,6 +21,15 @@ import { OpenDisputeDialog } from "@/components/bookings/open-dispute-dialog";
 import { DisputeNotice } from "@/components/bookings/dispute-notice";
 import { disputeStateFor } from "@/server/admin/disputes";
 import { formatIban } from "@/lib/admin/iban";
+import { addDays, toIsoDate, todayIn } from "@/lib/dates";
+import { searchHorizon } from "@/lib/halls/search-params";
+import { reviewEligibility } from "@/lib/reviews/rules";
+import { getBookingReview } from "@/server/reviews/queries";
+import { rescheduleStatusFor } from "@/server/bookings/reschedule";
+import { BookingChat } from "@/components/engagement/booking-chat";
+import { RescheduleDialog, WithdrawRescheduleButton } from "@/components/engagement/reschedule";
+import { ReviewForm } from "@/components/reviews/review-form";
+import { ReviewCard } from "@/components/reviews/review-card";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +74,43 @@ export default async function BookingDetailPage({ params, searchParams }: Props)
     booking.status === "REJECTED"
       ? await findSimilarHalls(booking, booking.hall.city, settings)
       : [];
+
+  const today = todayIn(settings.timezone);
+  const [review, reschedule] = await Promise.all([
+    getBookingReview(booking.id),
+    rescheduleStatusFor(booking, settings),
+  ]);
+  const canReview = reviewEligibility({
+    status: booking.status,
+    eventDate: toIsoDate(booking.date),
+    today,
+    hasReview: !!review,
+    windowDays: settings.reviewWindowDays,
+  });
+  const slot = (d: Date, p: keyof typeof t.period) =>
+    `${formatDay(d, { dateStyle: "long" }, digits)} (${t.period[p]})`;
+  const latestRs = reschedule.latest;
+  const rescheduleNote = latestRs
+    ? {
+        PENDING: fmt(t.reschedule.pending, {
+          to: slot(latestRs.toDate, latestRs.toPeriod),
+          deadline: time(latestRs.deadline),
+        }),
+        APPROVED: fmt(t.reschedule.approved, {
+          from: slot(latestRs.fromDate, latestRs.fromPeriod),
+          to: slot(latestRs.toDate, latestRs.toPeriod),
+        }),
+        DECLINED: fmt(t.reschedule.declined, {
+          to: slot(latestRs.toDate, latestRs.toPeriod),
+          reason: latestRs.declineReason ?? "",
+        }),
+        EXPIRED: fmt(t.reschedule.expired, { to: slot(latestRs.toDate, latestRs.toPeriod) }),
+        CANCELLED: null,
+      }[latestRs.status]
+    : null;
+  const showReschedule =
+    booking.status === "CONFIRMED" && (reschedule.eligibility.ok || !!rescheduleNote);
+  const rescheduleDays = formatNumber(settings.rescheduleMinDaysBefore, digits);
 
   const notice: Record<typeof booking.status, string> = {
     AWAITING_PAYMENT: booking.expiresAt
@@ -153,8 +199,87 @@ export default async function BookingDetailPage({ params, searchParams }: Props)
                 />
               )}
               {dispute.canOpen && <OpenDisputeDialog bookingId={booking.id} code={booking.code} />}
+              {booking.transactions.some(
+                (x) => x.type === "DEPOSIT" && x.status === "SUCCEEDED",
+              ) && (
+                <Link
+                  href={`/account/bookings/${booking.code}/document`}
+                  className="text-primary self-center text-sm underline-offset-4 hover:underline"
+                >
+                  {t.bookingDoc.link}
+                </Link>
+              )}
             </div>
           </Card>
+
+          {showReschedule && (
+            <Card className="flex flex-col gap-3 p-6" data-testid="reschedule">
+              <h2 className="text-xl font-semibold">{t.reschedule.title}</h2>
+              {rescheduleNote && <p role="status">{rescheduleNote}</p>}
+              {reschedule.pending ? (
+                <WithdrawRescheduleButton requestId={reschedule.pending.id} />
+              ) : reschedule.eligibility.ok ? (
+                <>
+                  <p className="text-muted-foreground text-sm">
+                    {fmt(t.reschedule.hint, { days: rescheduleDays })}
+                  </p>
+                  <div>
+                    <RescheduleDialog
+                      bookingId={booking.id}
+                      code={booking.code}
+                      hint={fmt(t.reschedule.hint, { days: rescheduleDays })}
+                      minDate={addDays(today, 1)}
+                      maxDate={searchHorizon(today, settings.calendarMonthsAhead)}
+                      calendarHref={`/halls/${booking.hall.slug}#calendar`}
+                    />
+                  </div>
+                </>
+              ) : (
+                <p className="text-muted-foreground text-sm">
+                  {reschedule.eligibility.reason === "rescheduleUsed"
+                    ? t.reschedule.used
+                    : fmt(t.reschedule.tooLate, { days: rescheduleDays })}
+                </p>
+              )}
+            </Card>
+          )}
+
+          {booking.status === "COMPLETED" && (
+            <section
+              id="review"
+              aria-labelledby="review-title"
+              className="border-border bg-surface flex scroll-mt-24 flex-col gap-4 rounded-lg border p-6"
+            >
+              <h2 id="review-title" className="text-xl font-semibold">
+                {review ? t.reviews.yourReview : t.reviews.formTitle}
+              </h2>
+              {review ? (
+                <>
+                  {!review.isPublic && (
+                    <p
+                      role="status"
+                      className="bg-danger-soft text-danger rounded-md px-3 py-2 text-sm"
+                    >
+                      {t.reviews.hiddenByAdmin}
+                      {review.hiddenReason &&
+                        ` · ${t.reviews.hiddenReason}: ${review.hiddenReason}`}
+                    </p>
+                  )}
+                  <ReviewCard review={{ ...review, author: t.chat.you }} digits={digits} />
+                </>
+              ) : canReview.ok ? (
+                <ReviewForm
+                  bookingId={booking.id}
+                  maxPhotos={settings.reviewMaxPhotos}
+                  daysLeftText={fmt(t.reviews.daysLeft, {
+                    n: formatNumber(canReview.daysLeft, digits),
+                  })}
+                />
+              ) : (
+                <p className="text-muted-foreground">{t.reviews.windowClosed}</p>
+              )}
+            </section>
+          )}
 
           {booking.status === "AWAITING_PAYMENT" &&
             !pendingReceipt &&
@@ -241,6 +366,8 @@ export default async function BookingDetailPage({ params, searchParams }: Props)
               </ul>
             </section>
           )}
+
+          <BookingChat actor={user} bookingId={booking.id} settings={settings} />
         </div>
 
         <aside className="lg:sticky lg:top-24 lg:self-start">

@@ -101,19 +101,6 @@ export async function getPublicHall(slug: string) {
         orderBy: { name: "asc" },
         select: { id: true, name: true, priceType: true, price: true },
       },
-      reviews: {
-        where: { status: "VISIBLE" },
-        orderBy: { createdAt: "desc" },
-        take: 10,
-        select: {
-          id: true,
-          rating: true,
-          comment: true,
-          hallReply: true,
-          createdAt: true,
-          customer: { select: { name: true } },
-        },
-      },
     },
   });
 }

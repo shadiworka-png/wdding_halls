@@ -125,6 +125,8 @@ export async function runReminders(settings: ReminderSettings, now: Date = new D
       period: t.period[b.period],
     };
     const customerHref = `/account/bookings/${b.code}`;
+    // Keyed by the event date too, so a rescheduled booking is reminded again.
+    const key = `${b.id}@${toIsoDate(b.date)}`;
     const hallHref = `/hall-dashboard/bookings/${b.code}`;
 
     const dc = dueDayThreshold(days, r.eventDaysBeforeCustomer);
@@ -132,7 +134,7 @@ export async function runReminders(settings: ReminderSettings, now: Date = new D
       counts.event += await notify(prisma, {
         userIds: [b.customerId],
         type: "EVENT_REMINDER",
-        dedupeKey: reminderKey("EVENT_REMINDER", b.id, dc),
+        dedupeKey: reminderKey("EVENT_REMINDER", key, dc),
         title: t.notifications.eventReminderTitle,
         body: fmt(t.notifications.eventReminderBody, vars),
         payload: { bookingId: b.id, href: customerHref },
@@ -143,7 +145,7 @@ export async function runReminders(settings: ReminderSettings, now: Date = new D
       counts.event += await notify(prisma, {
         userIds: [b.hall.managerId, ...(await hallStaffIds(prisma, b.hall.id))],
         type: "EVENT_REMINDER",
-        dedupeKey: reminderKey("EVENT_REMINDER", b.id, dh, "hall"),
+        dedupeKey: reminderKey("EVENT_REMINDER", key, dh, "hall"),
         title: t.notifications.eventReminderHallTitle,
         body: fmt(t.notifications.eventReminderHallBody, vars),
         payload: { bookingId: b.id, href: hallHref },
@@ -154,7 +156,7 @@ export async function runReminders(settings: ReminderSettings, now: Date = new D
       counts.balance += await notify(prisma, {
         userIds: [b.customerId],
         type: "BALANCE_DUE",
-        dedupeKey: reminderKey("BALANCE_DUE", b.id, null),
+        dedupeKey: reminderKey("BALANCE_DUE", key, null),
         title: t.notifications.balanceDueTitle,
         body: fmt(t.notifications.balanceDueBody, { ...vars, amount }),
         payload: { bookingId: b.id, href: customerHref },
@@ -162,7 +164,7 @@ export async function runReminders(settings: ReminderSettings, now: Date = new D
       counts.balance += await notify(prisma, {
         userIds: [b.hall.managerId],
         type: "BALANCE_DUE",
-        dedupeKey: reminderKey("BALANCE_DUE", b.id, null, "hall"),
+        dedupeKey: reminderKey("BALANCE_DUE", key, null, "hall"),
         title: t.notifications.balanceDueHallTitle,
         body: fmt(t.notifications.balanceDueHallBody, { ...vars, amount }),
         payload: { bookingId: b.id, href: hallHref },

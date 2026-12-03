@@ -13,6 +13,7 @@ export function HallCard({
   query = "",
   price,
   note,
+  actions,
 }: {
   hall: HallCardData;
   currency: string;
@@ -23,6 +24,8 @@ export function HallCard({
   price?: { amount: number; label: string };
   /** A short line under the title, e.g. "available on …". */
   note?: string;
+  /** Buttons over the photo (favourite, compare); they sit above the card link. */
+  actions?: React.ReactNode;
 }) {
   const shownPrice =
     price ??
@@ -44,6 +47,9 @@ export function HallCard({
         <Badge variant="neutral" className="bg-surface/95 text-foreground absolute start-3 top-3">
           {t.hallType[hall.type]}
         </Badge>
+        {actions && (
+          <div className="absolute end-3 top-3 z-10 flex items-start gap-2">{actions}</div>
+        )}
       </div>
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="flex items-start justify-between gap-3">

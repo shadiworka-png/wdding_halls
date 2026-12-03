@@ -185,6 +185,16 @@ export const contentSettingsSchema = z.object({
   privacy: z.string().trim().max(20000, "tooLong").default(""),
 });
 
+export const engagementSettingsSchema = z.object({
+  reviewWindowDays: numberIn(1, 365, "invalidNumber"),
+  reviewMaxPhotos: numberIn(0, 10, "invalidNumber"),
+  rescheduleMinDaysBefore: numberIn(1, 365, "invalidNumber"),
+  rescheduleMaxPerBooking: numberIn(0, 5, "invalidNumber"),
+  rescheduleResponseHours: hours,
+  chatDaysAfterEvent: numberIn(0, 365, "invalidNumber"),
+  chatMaxMessagesPerHour: numberIn(1, 500, "invalidNumber"),
+});
+
 export const SETTINGS_SECTIONS = {
   money: moneySettingsSchema,
   bookingRules: bookingRulesSchema,
@@ -194,6 +204,7 @@ export const SETTINGS_SECTIONS = {
   places: placesSettingsSchema,
   content: contentSettingsSchema,
   notifications: reminderSettingsSchema,
+  engagement: engagementSettingsSchema,
 } as const;
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 

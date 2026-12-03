@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { HallStatusBadge } from "@/components/halls/hall-status-badge";
 import { SENSITIVE_FIELD_LABELS } from "@/components/halls/field-labels";
 import { HallDecisionPanel, PendingChangesPanel } from "@/components/admin/hall-decision-panel";
+import { PhotoModerationButton } from "@/components/reviews/admin-review-actions";
 
 export const metadata: Metadata = { title: t.adminHalls.title };
 
@@ -196,17 +197,29 @@ export default async function AdminHallPage({ params }: { params: Promise<{ id: 
               ) : (
                 <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {hall.photos.map((p, i) => (
-                    <li
-                      key={p.id}
-                      className="bg-muted relative aspect-[4/3] overflow-hidden rounded-md"
-                    >
-                      <Image
-                        src={p.url}
-                        alt={`${t.adminHalls.photos} ${i + 1}`}
-                        fill
-                        sizes="(min-width: 640px) 33vw, 50vw"
-                        className="object-cover"
-                      />
+                    <li key={p.id} className="flex flex-col gap-2">
+                      <div className="bg-muted relative aspect-[4/3] overflow-hidden rounded-md">
+                        <Image
+                          src={p.url}
+                          alt={`${t.adminHalls.photos} ${i + 1}`}
+                          fill
+                          sizes="(min-width: 640px) 33vw, 50vw"
+                          className={
+                            p.status === "HIDDEN" ? "object-cover opacity-50" : "object-cover"
+                          }
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={p.status === "HIDDEN" ? "danger" : "success"}>
+                          {t.adminHalls.photoStatus[p.status]}
+                        </Badge>
+                        <PhotoModerationButton
+                          photoId={p.id}
+                          status={p.status}
+                          hideLabel={t.adminHalls.hidePhoto}
+                          showLabel={t.adminHalls.showPhoto}
+                        />
+                      </div>
                     </li>
                   ))}
                 </ul>

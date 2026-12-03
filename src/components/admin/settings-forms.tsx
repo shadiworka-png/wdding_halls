@@ -529,3 +529,42 @@ export function ReminderSettingsForm(props: NotificationReminders) {
     </SectionForm>
   );
 }
+
+export function EngagementSettingsForm(props: {
+  reviewWindowDays: number;
+  reviewMaxPhotos: number;
+  rescheduleMinDaysBefore: number;
+  rescheduleMaxPerBooking: number;
+  rescheduleResponseHours: number;
+  chatDaysAfterEvent: number;
+  chatMaxMessagesPerHour: number;
+}) {
+  const keys = [
+    "reviewWindowDays",
+    "reviewMaxPhotos",
+    "rescheduleMinDaysBefore",
+    "rescheduleMaxPerBooking",
+    "rescheduleResponseHours",
+    "chatDaysAfterEvent",
+    "chatMaxMessagesPerHour",
+  ] as const;
+  const { v, bind } = useFields(
+    Object.fromEntries(keys.map((k) => [k, String(props[k])])) as Record<
+      (typeof keys)[number],
+      string
+    >,
+  );
+  return (
+    <SectionForm section="engagement" title={s.sections.engagement} values={() => v}>
+      {(err) => (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {keys.map((k) => (
+            <Field key={k} id={`set-${k}`} label={s.engagement[k]} error={err[k]}>
+              <Input inputMode="numeric" dir="ltr" {...bind(k)} />
+            </Field>
+          ))}
+        </div>
+      )}
+    </SectionForm>
+  );
+}

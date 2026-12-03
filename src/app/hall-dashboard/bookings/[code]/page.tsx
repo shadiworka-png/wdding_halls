@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { fmt, t } from "@/lib/i18n";
-import { formatMoney, formatNumber } from "@/lib/format";
+import { formatDay, formatMoney, formatNumber } from "@/lib/format";
 import { can } from "@/lib/hall-dashboard/permissions";
 import { requireRole } from "@/server/auth/session";
 import { getSettings } from "@/server/settings";
@@ -21,6 +21,9 @@ import { OpenDisputeDialog } from "@/components/bookings/open-dispute-dialog";
 import { DisputeNotice } from "@/components/bookings/dispute-notice";
 import { disputeStateFor } from "@/server/admin/disputes";
 import { RecordBalanceDialog } from "@/components/hall-dashboard/record-balance-dialog";
+import { pendingRescheduleFor } from "@/server/bookings/reschedule";
+import { BookingChat } from "@/components/engagement/booking-chat";
+import { RescheduleDecision } from "@/components/engagement/reschedule";
 import {
   Table,
   TableBody,
@@ -55,6 +58,9 @@ export default async function HallBookingDetailPage({ params }: Props) {
     user.role === "HALL_MANAGER" && can(access, "viewFinances")
       ? await disputeStateFor(b.id, b.status)
       : null;
+  const pendingMove = b.status === "CONFIRMED" ? await pendingRescheduleFor(b.id) : null;
+  const slot = (date: Date, p: keyof typeof t.period) =>
+    `${formatDay(date, { dateStyle: "long" }, digits)} (${t.period[p]})`;
   const cancelText =
     can(access, "cancelBookings") && b.status === "CONFIRMED"
       ? cancelDialogText(user, b, settings)
@@ -111,6 +117,30 @@ export default async function HallBookingDetailPage({ params }: Props) {
           {dispute?.canOpen && <OpenDisputeDialog bookingId={b.id} code={b.code} />}
         </div>
       ) : null}
+
+      {pendingMove && (
+        <Card className="border-status-pending" data-testid="reschedule-request">
+          <CardHeader>
+            <CardTitle>{t.reschedule.hallTitle}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <p>
+              {fmt(t.reschedule.hallBody, {
+                from: slot(pendingMove.fromDate, pendingMove.fromPeriod),
+                to: slot(pendingMove.toDate, pendingMove.toPeriod),
+                deadline: formatDateTime(pendingMove.deadline, digits, settings.timezone),
+              })}
+            </p>
+            {pendingMove.note && (
+              <p className="text-sm">
+                <span className="font-semibold">{t.reschedule.customerNote}: </span>
+                {pendingMove.note}
+              </p>
+            )}
+            {can(access, "decideBookings") && <RescheduleDecision requestId={pendingMove.id} />}
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -308,6 +338,8 @@ export default async function HallBookingDetailPage({ params }: Props) {
           </CardContent>
         </Card>
       )}
+
+      <BookingChat actor={user} bookingId={b.id} settings={settings} />
     </div>
   );
 }

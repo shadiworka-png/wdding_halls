@@ -91,7 +91,7 @@ IDs trace each feature into design, code and tests. Phase = the build phase that
 | C-11 | Save halls to favourites and compare up to 3 halls side by side. [Added] | 8 |
 | C-12 | Rate and review a hall after the event (completed booking only). [Added] | 8 |
 | C-13 | Download booking confirmation and payment receipt as PDF. [Added] | 8 |
-| C-14 | Message the hall about a booking (in-platform chat). [Added] | Later (post-v1) |
+| C-14 | Message the hall about a booking (in-platform chat). [Added] | 8 |
 | C-15 | Request a one-time free reschedule ≥30 days ahead, subject to hall approval. [Added] | 8 |
 | C-16 | Manage profile and notification channel preferences. [Added] | 7 |
 
@@ -251,7 +251,7 @@ Results: grid (map view later [Added]), match count, removable filter chips, sor
 
 ### 5.3 Notifications
 
-Channels: in-app (bell), email, SMS. WhatsApp and push are later [Added]. Users choose channels in settings; in-app is always on. SMS and email go through provider interfaces (mock in development). Which events also go by SMS, reminder timing, staff recipients and announcements: `DECISIONS.md` X-30 to X-34. Review requests, new reviews and flagged reviews arrive with reviews in Phase 8.
+Channels: in-app (bell), email, SMS. WhatsApp and push are later [Added]. Users choose channels in settings; in-app is always on. SMS and email go through provider interfaces (mock in development). Which events also go by SMS, reminder timing, staff recipients and announcements: `DECISIONS.md` X-30 to X-34. Review requests, new reviews, replies, flags, hidden reviews and photos, chat messages and date changes were added in Phase 8 (X-35 to X-41).
 
 | Event | Customer | Hall Manager | Site Admin |
 |---|---|---|---|

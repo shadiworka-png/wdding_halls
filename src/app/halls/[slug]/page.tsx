@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, ChevronRight, ExternalLink, MapPin, Star, Users } from "lucide-react";
 import { t, fmt } from "@/lib/i18n";
-import { formatMoney, formatNumber, formatGregorian } from "@/lib/format";
+import { formatMoney, formatNumber } from "@/lib/format";
 import {
   addMonths,
   compareMonths,
@@ -25,6 +25,14 @@ import { getPublicHall } from "@/server/halls/queries";
 import { getOccupancy } from "@/server/halls/availability";
 import { runBookingTimeouts } from "@/server/bookings/service";
 import { HallGallery } from "@/components/halls/hall-gallery";
+import { getCurrentUser } from "@/server/auth/session";
+import { favouriteHallIds } from "@/server/favourites/service";
+import { getHallReviews } from "@/server/reviews/queries";
+import { HallCardActions } from "@/components/engagement/hall-card-actions";
+import { CompareTray } from "@/components/compare/compare-tray";
+import { ReviewCard } from "@/components/reviews/review-card";
+import { RatingSummaryView } from "@/components/reviews/rating-summary";
+import { Badge as StatusBadge } from "@/components/ui/badge";
 import { AvailabilityCalendar } from "@/components/halls/availability-calendar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -108,6 +116,17 @@ export default async function HallPage({ params, searchParams }: Props) {
   const prev = addMonths(month, -1);
   const next = addMonths(month, 1);
 
+  const reviewsPage = Math.max(1, Math.min(500, Number(one(sp.reviews)) || 1));
+  const [reviews, viewer] = await Promise.all([
+    getHallReviews(hall.id, reviewsPage),
+    getCurrentUser(),
+  ]);
+  const isFavourite =
+    viewer?.role === "CUSTOMER"
+      ? (await favouriteHallIds(viewer.id, [hall.id])).has(hall.id)
+      : false;
+  const reviewsHref = (p: number) => `/halls/${hall.slug}?reviews=${p}#reviews`;
+
   const fromPrice = startingPrice(pricing);
   const offeredDayTypes = DAY_TYPES.filter((dt) => pricing.some((p) => p.dayType === dt));
   const tiers = [...settings.cancellationTiers].sort((a, b) => b.minDaysBefore - a.minDaysBefore);
@@ -160,6 +179,9 @@ export default async function HallPage({ params, searchParams }: Props) {
               )}
             </span>
           </p>
+        </div>
+        <div className="flex items-start gap-2">
+          <HallCardActions hall={hall} viewer={viewer} favourite={isFavourite} />
         </div>
       </header>
 
@@ -336,34 +358,53 @@ export default async function HallPage({ params, searchParams }: Props) {
             </p>
           </Section>
 
-          <Section title={t.hallPage.reviews}>
-            {hall.reviews.length === 0 ? (
+          <Section id="reviews" title={t.hallPage.reviews}>
+            {reviews.summary.count === 0 ? (
               <p className="text-muted-foreground">{t.hallPage.noReviews}</p>
             ) : (
-              <ul className="flex flex-col gap-4">
-                {hall.reviews.map((r) => (
-                  <li key={r.id} className="border-border bg-surface rounded-lg border p-5">
-                    <div className="mb-2 flex items-center justify-between gap-3">
-                      {/* Privacy: first name only. */}
-                      <span className="font-semibold">{r.customer.name.split(/\s+/)[0]}</span>
-                      <span className="flex items-center gap-1 text-sm">
-                        <Star className="text-gold size-4 fill-current" aria-hidden />
-                        {fmt(t.hallPage.outOf5, { n: formatNumber(r.rating, digits) })}
-                      </span>
-                    </div>
-                    {r.comment && <p className="whitespace-pre-line">{r.comment}</p>}
-                    <p className="text-muted-foreground mt-2 text-xs">
-                      {formatGregorian(r.createdAt, digits)}
-                    </p>
-                    {r.hallReply && (
-                      <div className="bg-muted mt-3 rounded-md p-3 text-sm">
-                        <p className="font-semibold">{t.hallPage.hallReply}</p>
-                        <p className="whitespace-pre-line">{r.hallReply}</p>
-                      </div>
+              <div className="flex flex-col gap-4">
+                <RatingSummaryView summary={reviews.summary} digits={digits} />
+                <ul className="flex flex-col gap-4">
+                  {reviews.reviews.map((r) => (
+                    <li key={r.id}>
+                      <ReviewCard review={r} digits={digits} />
+                    </li>
+                  ))}
+                </ul>
+                {reviews.pages > 1 && (
+                  <nav
+                    aria-label={t.hallPage.reviews}
+                    className="flex items-center justify-between gap-3 text-sm"
+                  >
+                    {reviewsPage > 1 ? (
+                      <Link
+                        className="text-primary hover:underline"
+                        href={reviewsHref(reviewsPage - 1)}
+                      >
+                        {t.reviews.prev}
+                      </Link>
+                    ) : (
+                      <span />
                     )}
-                  </li>
-                ))}
-              </ul>
+                    <StatusBadge>
+                      {fmt(t.reviews.page, {
+                        n: formatNumber(reviewsPage, digits),
+                        total: formatNumber(reviews.pages, digits),
+                      })}
+                    </StatusBadge>
+                    {reviewsPage < reviews.pages ? (
+                      <Link
+                        className="text-primary hover:underline"
+                        href={reviewsHref(reviewsPage + 1)}
+                      >
+                        {t.reviews.next}
+                      </Link>
+                    ) : (
+                      <span />
+                    )}
+                  </nav>
+                )}
+              </div>
             )}
           </Section>
         </div>
@@ -407,6 +448,7 @@ export default async function HallPage({ params, searchParams }: Props) {
           </div>
         </aside>
       </div>
+      <CompareTray />
     </div>
   );
 }
