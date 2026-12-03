@@ -76,7 +76,7 @@ Sign in as `admin@munasaba.test`; `/admin` has a section for every admin task:
 
 1. **نظرة عامة**: money held by the platform, receipts and payouts waiting, open disputes and halls waiting for review.
 2. **الإيصالات**: as a customer, use **أو ادفع بتحويل بنكي** on an unpaid booking and upload a receipt (the hold is frozen while it waits). The admin views the receipt and accepts it (the booking moves on as if paid) or rejects it with a reason.
-3. **التحويلات للقاعات**: bookings whose hall share is due (per the payout timing setting), blocked (pending refund or open dispute) or upcoming. **حوّل للقاعة** records the commission and payout once, with a bank reference. Managers set the hall's IBAN in **المالية**.
+3. **التحويلات للقاعات**: bookings whose hall share is due (per the payout timing setting), blocked (pending refund or open dispute) or upcoming. **حوّل للقاعة** records the commission and payout once, with a bank reference. Managers request the hall's IBAN in **المالية**; it is used only after the admin approves it on this page (the old account stays in use until then).
 4. **الاستردادات**: refunds of bank-transfer deposits wait here until the admin marks them sent; extra refunds come from a booking's page.
 5. **الحجوزات** and **الحركات المالية**: every booking and money movement; a booking page lets the admin cancel (100% refund) or refund from held money.
 6. **النزاعات**: customers and managers open a dispute from a paid booking; the admin resolves it with no action, a refund, a cancellation or a confirmation on the hall's behalf. An open dispute holds the payout.
