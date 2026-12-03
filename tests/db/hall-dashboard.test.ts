@@ -369,8 +369,8 @@ describe("finances and the balance paid at the hall (H-09, H-10)", () => {
     const row = before.rows.find((r) => r.id === b.id)!;
     expect(row.finance).toMatchObject({
       depositPaid: b.depositAmount,
-      commission: Math.round(b.depositAmount * 0.1),
-      hallShare: b.depositAmount - Math.round(b.depositAmount * 0.1),
+      commission: Math.min(b.depositAmount, Math.round(b.total * 0.1)),
+      hallShare: b.depositAmount - Math.min(b.depositAmount, Math.round(b.total * 0.1)),
       payoutState: "HELD",
       balanceState: "DUE",
     });

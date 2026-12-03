@@ -4,15 +4,18 @@
  *
  *  - The deposit is paid to and held by the platform.
  *  - Refunds come out of the deposit; what is left is the "retained" deposit.
- *  - The platform keeps its commission (the booking's commission % snapshot)
- *    on the retained deposit; the rest is the hall's payout (SPEC §4.3, §4.4).
+ *  - Commission (DECISIONS X-17) is the booking's commission % snapshot of the
+ *    booking TOTAL, taken out of the retained deposit and capped at it; the
+ *    rest of the retained deposit is the hall's payout (SPEC §4.3, §4.4).
+ *    A cancelled booking never took place, so its commission is the % of
+ *    the retained deposit only.
  *  - The payout falls due on confirmation or after the event (payoutTiming
  *    setting); a cancelled booking's retained deposit is due at once.
  *    Admin releases payouts in Phase 6; until then they show as due.
  *  - The remaining balance is paid by the customer directly at the hall and
  *    recorded by the manager (H-10, DECISIONS D-07).
  */
-import { splitCommission } from "@/lib/bookings/money";
+import { percentOf } from "@/lib/bookings/money";
 import type { BookingStatusValue } from "@/lib/bookings/state-machine";
 
 export type FinanceTxn = {
@@ -41,6 +44,7 @@ export type BookingFinance = {
 export function bookingFinance(
   booking: {
     status: BookingStatusValue;
+    total: number;
     balanceAmount: number;
     balancePaidAt: Date | null;
     commissionPercent: number;
@@ -55,7 +59,8 @@ export function bookingFinance(
   const depositPaid = sum("DEPOSIT");
   const refunded = Math.min(depositPaid, sum("REFUND"));
   const retained = depositPaid - refunded;
-  const { commission, hallShare } = splitCommission(retained, booking.commissionPercent);
+  const commission = bookingCommission(booking, retained);
+  const hallShare = retained - commission;
   const payoutReceived = sum("PAYOUT");
   const commissionTaken = sum("COMMISSION");
   const heldByPlatform = Math.max(0, retained - payoutReceived - commissionTaken);
@@ -85,6 +90,20 @@ export function bookingFinance(
     balanceAmount: balanceApplies ? booking.balanceAmount : 0,
     balanceState,
   };
+}
+
+/**
+ * DECISIONS X-17: commission = commission % of the booking total, never more
+ * than the deposit the platform still holds (the platform has no other money
+ * of the hall's to take it from). Cancelled bookings: % of the retained deposit.
+ */
+export function bookingCommission(
+  booking: { status: BookingStatusValue; total: number; commissionPercent: number },
+  retained: number,
+): number {
+  if (retained <= 0) return 0;
+  const base = booking.status === "CANCELLED" ? retained : booking.total;
+  return Math.min(retained, percentOf(base, booking.commissionPercent));
 }
 
 export type FinanceSummary = {

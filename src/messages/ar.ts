@@ -771,7 +771,7 @@ export const ar = {
       money: "المالية",
       depositPaid: "العربون المدفوع للمنصة",
       refunded: "المسترد للعميل",
-      commission: "عمولة المنصة ({percent}٪ من العربون المحتفظ به)",
+      commission: "عمولة المنصة ({percent}٪ من قيمة الحجز)",
       hallShare: "صافي حصة القاعة من العربون",
       payoutReceived: "حُوِّل للقاعة",
       payout: "تحويل حصة القاعة",
