@@ -19,10 +19,6 @@ Status of product and technical decisions for Munasaba. When the owner decides a
 | D-11 | Email provider | Resend, SendGrid, Amazon SES, SMTP | **Mock** provider behind `EmailProvider` (logs to console) | Notifications |
 | D-12 | File storage for photos and documents | S3-compatible (AWS S3, Cloudflare R2), local disk in dev | Local disk (`STORAGE_DIR`, default `.storage/`) behind a `StorageProvider` interface, implemented in Phase 2. Photos compressed in the browser (max edge 1600px, WebP). | Hall onboarding |
 | D-13 | Hosting | Vercel + managed Postgres, a VPS, a local cloud for data residency | Not decided; keep the app Docker-friendly | Phase 9 |
-| D-14 | Package price | Added on top of the hall price vs replaces it (package includes the hall) | **Added on top**: total = hall price for the period + package + services. The summary itemises each line | Booking total, deposit |
-| D-15 | Bank-transfer deposits (C-08) | Offer in v1 vs gateway only | **Gateway only in Phase 4**; receipt upload + admin verification lands with the admin finance screens (Phase 6) | Payment options |
-| D-16 | Unpaid holds per customer | Unlimited vs a cap | Cap of **3** open requests awaiting payment (`maxUnpaidHoldsPerCustomer`), so one account cannot block many dates | Abuse protection |
-| D-17 | Earliest bookable date | Today vs a minimum lead time | **Today** onwards (up to `calendarMonthsAhead`); the 48h confirmation window may run past a very near event date | Booking form |
 
 ## Decided
 
@@ -40,3 +36,7 @@ Status of product and technical decisions for Munasaba. When the owner decides a
 | X-10 | Nights priced as "weekend" | Thursday and Friday (`weekendDays` setting, admin can change) | 2026-12-03 | Owner |
 | X-11 | Season dates | None by default; the admin adds date ranges in the `seasons` setting (settings UI in Phase 6) | 2026-12-03 | Owner |
 | X-12 | Missing day-type prices | SEASON falls back to WEEKEND then WEEKDAY; WEEKEND falls back to WEEKDAY; a weekday with no price is not offered | 2026-12-03 | Owner |
+| X-13 | Package price | Added on top of the hall price: total = hall price for the period + package + services, itemised in the summary | 2026-12-03 | Owner |
+| X-14 | Bank-transfer deposits (C-08) | Gateway only in Phase 4; receipt upload + admin verification come with the admin finance screens (Phase 6) | 2026-12-03 | Owner |
+| X-15 | Unpaid holds per customer | At most 3 open requests awaiting payment (`maxUnpaidHoldsPerCustomer` setting) | 2026-12-03 | Owner |
+| X-16 | Earliest bookable date | Today onwards (up to `calendarMonthsAhead`), no minimum lead time | 2026-12-03 | Owner |
