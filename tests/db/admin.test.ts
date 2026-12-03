@@ -45,6 +45,7 @@ import { setPayoutAccount } from "@/server/hall-dashboard/finance";
 import { DashboardError } from "@/server/hall-dashboard/access";
 import { MockPaymentProvider, setPaymentProviderForTests } from "@/server/providers/payment";
 import { setStorage, type StorageProvider } from "@/server/storage";
+import { purgeTestAuditRows } from "./audit-cleanup";
 
 class MemoryStorage implements StorageProvider {
   files = new Map<string, Buffer>();
@@ -190,13 +191,11 @@ afterAll(async () => {
   const disputeIds = (
     await prisma.dispute.findMany({ where: { bookingId: { in: ids } }, select: { id: true } })
   ).map((d) => d.id);
-  await prisma.auditLog.deleteMany({
-    where: {
-      OR: [
-        { entityId: { in: [...ids, ...hallIds, ...userIds, ...disputeIds] } },
-        { actorId: { in: userIds } },
-      ],
-    },
+  await purgeTestAuditRows(prisma, {
+    OR: [
+      { entityId: { in: [...ids, ...hallIds, ...userIds, ...disputeIds] } },
+      { actorId: { in: userIds } },
+    ],
   });
   await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.dispute.deleteMany({ where: { bookingId: { in: ids } } });

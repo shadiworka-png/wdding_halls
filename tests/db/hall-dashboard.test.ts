@@ -34,6 +34,7 @@ import {
   updateStaffLink,
 } from "@/server/hall-dashboard/staff";
 import { MockPaymentProvider, setPaymentProviderForTests } from "@/server/providers/payment";
+import { purgeTestAuditRows } from "./audit-cleanup";
 
 const prisma = new PrismaClient();
 const settings = { ...DEFAULT_SETTINGS };
@@ -137,10 +138,8 @@ afterAll(async () => {
     select: { id: true },
   });
   const ids = bookings.map((b) => b.id);
-  await prisma.auditLog.deleteMany({
-    where: {
-      OR: [{ entityId: { in: [...ids, ...hallIds, ...userIds] } }, { actorId: { in: userIds } }],
-    },
+  await purgeTestAuditRows(prisma, {
+    OR: [{ entityId: { in: [...ids, ...hallIds, ...userIds] } }, { actorId: { in: userIds } }],
   });
   const created = await prisma.user.findMany({
     where: { phone: { startsWith: `+96656${suffix}` } },

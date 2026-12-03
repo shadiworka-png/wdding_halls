@@ -1,0 +1,11 @@
+# Reverse proxy with automatic HTTPS (Let's Encrypt). Replace the domain.
+# Install Caddy on the server, put this at /etc/caddy/Caddyfile, then: systemctl reload caddy
+munasaba.example.com {
+	encode zstd gzip
+	# Caddy sets X-Forwarded-For to the real client address, which the
+	# app's rate limits rely on. Uploads go up to 12 MB.
+	request_body {
+		max_size 15MB
+	}
+	reverse_proxy 127.0.0.1:3000
+}

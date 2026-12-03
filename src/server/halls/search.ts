@@ -52,31 +52,42 @@ export async function searchHalls(
   settings: Pick<Settings, "weekendDays" | "seasons">,
   pageSize = HALLS_PAGE_SIZE,
 ): Promise<HallSearchResult> {
-  const halls = await prisma.hall.findMany({
-    where: buildWhere(f),
-    select: {
-      id: true,
-      slug: true,
-      name: true,
-      city: true,
-      area: true,
-      type: true,
-      capacityMin: true,
-      capacityMax: true,
-      ratingAvg: true,
-      ratingCount: true,
-      featured: true,
-      approvedAt: true,
-      createdAt: true,
-      photos: {
-        where: { status: "VISIBLE" },
-        orderBy: { order: "asc" },
-        take: 1,
-        select: { url: true, alt: true },
+  const where = buildWhere(f);
+  // Prices are read with the same filter as a sub-query rather than through
+  // the relation, which would bind every matching hall id as a parameter.
+  const [hallRows, priceRows] = await Promise.all([
+    prisma.hall.findMany({
+      where,
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        city: true,
+        area: true,
+        type: true,
+        capacityMin: true,
+        capacityMax: true,
+        ratingAvg: true,
+        ratingCount: true,
+        featured: true,
+        approvedAt: true,
+        createdAt: true,
+        // Cover photos are loaded for the shown page only (below): at 10,000
+        // halls, loading them for every match doubled the search time.
       },
-      pricing: { select: { period: true, dayType: true, price: true } },
-    },
-  });
+    }),
+    prisma.pricing.findMany({
+      where: { hall: where },
+      select: { hallId: true, period: true, dayType: true, price: true },
+    }),
+  ]);
+  const pricesByHall = new Map<string, PriceRow[]>();
+  for (const p of priceRows) {
+    const list = pricesByHall.get(p.hallId);
+    if (list) list.push(p as PriceRow);
+    else pricesByHall.set(p.hallId, [p as PriceRow]);
+  }
+  const halls = hallRows.map((h) => ({ ...h, pricing: pricesByHall.get(h.id) ?? [] }));
 
   const occupancy = f.date
     ? await getOccupancy(
@@ -120,8 +131,8 @@ export async function searchHalls(
       capacityMax: h.capacityMax,
       ratingAvg: h.ratingAvg,
       ratingCount: h.ratingCount,
-      coverUrl: h.photos[0]?.url ?? null,
-      coverAlt: h.photos[0]?.alt || h.name,
+      coverUrl: null,
+      coverAlt: h.name,
       startingPrice: startingPrice(rows),
       price,
       priceOnDate: Boolean(f.date),
@@ -154,11 +165,31 @@ export async function searchHalls(
   const total = matches.length;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(f.page, pageCount);
-  const items: HallSearchItem[] = matches.slice((page - 1) * pageSize, page * pageSize).map((m) => {
+  const pageMatches = matches.slice((page - 1) * pageSize, page * pageSize);
+  const covers = await coverPhotos(pageMatches.map((m) => m.id));
+  const items: HallSearchItem[] = pageMatches.map((m) => {
     const item: Partial<Match> = { ...m };
     delete item.featured;
     delete item.listedAt;
+    const cover = covers.get(m.id);
+    if (cover) {
+      item.coverUrl = cover.url;
+      item.coverAlt = cover.alt || m.name;
+    }
     return item as HallSearchItem;
   });
   return { items, total, page, pageCount };
+}
+
+/** The first visible photo of each hall. */
+async function coverPhotos(hallIds: string[]): Promise<Map<string, { url: string; alt: string }>> {
+  const map = new Map<string, { url: string; alt: string }>();
+  if (hallIds.length === 0) return map;
+  const photos = await prisma.hallPhoto.findMany({
+    where: { hallId: { in: hallIds }, status: "VISIBLE" },
+    orderBy: [{ hallId: "asc" }, { order: "asc" }],
+    select: { hallId: true, url: true, alt: true },
+  });
+  for (const p of photos) if (!map.has(p.hallId)) map.set(p.hallId, { url: p.url, alt: p.alt });
+  return map;
 }

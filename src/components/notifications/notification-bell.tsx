@@ -12,11 +12,12 @@ export async function NotificationBell({ userId, digits }: { userId: string; dig
   return (
     <Link
       href="/notifications"
-      aria-label={label}
       title={label}
       data-testid="notification-bell"
       className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-ring relative inline-flex size-10 items-center justify-center rounded-md focus-visible:outline-2"
     >
+      {/* Named by text rather than aria-label so the visible count never contradicts the name. */}
+      <span className="sr-only">{label}</span>
       <Bell className="size-5" aria-hidden="true" />
       {count > 0 && (
         <span

@@ -22,6 +22,8 @@ enum Role {
 enum UserStatus {
   ACTIVE
   SUSPENDED
+  /// Closed by the user (Phase 9): personal data removed, records kept.
+  DELETED
 }
 
 enum HallType {
@@ -165,6 +167,7 @@ model User {
   status            UserStatus @default(ACTIVE)
   phoneVerifiedAt   DateTime?
   notificationPrefs Json       @default("{}")
+  deletedAt         DateTime?
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 
@@ -615,7 +618,7 @@ model Setting {
   updatedAt DateTime @updatedAt
 }
 
-/// Append-only. No update or delete anywhere in code (DB trigger in Phase 9).
+/// Append-only: no update or delete in code, and a DB trigger rejects both (Phase 9).
 model AuditLog {
   id         String   @id @default(cuid())
   actorId    String?
@@ -631,4 +634,14 @@ model AuditLog {
 
   @@index([entityType, entityId])
   @@index([actorId, createdAt])
+}
+
+/// Fixed-window counters for rate limiting (sign-in, sign-up, OTP, exports).
+/// Shared by every app instance because it lives in the database.
+model RateLimit {
+  key         String   @id
+  count       Int
+  windowStart DateTime
+
+  @@index([windowStart])
 }

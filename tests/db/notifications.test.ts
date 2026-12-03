@@ -43,6 +43,7 @@ import {
   type EmailProvider,
 } from "@/server/providers/email";
 import { setSmsProviderForTests, type SmsProvider } from "@/server/providers/sms";
+import { purgeTestAuditRows } from "./audit-cleanup";
 
 class RecordingEmail implements EmailProvider {
   sent: EmailMessage[] = [];
@@ -167,10 +168,8 @@ afterAll(async () => {
   const ids = (
     await prisma.booking.findMany({ where: { hallId: { in: hallIds } }, select: { id: true } })
   ).map((b) => b.id);
-  await prisma.auditLog.deleteMany({
-    where: {
-      OR: [{ entityId: { in: [...ids, ...hallIds, ...userIds] } }, { actorId: { in: userIds } }],
-    },
+  await purgeTestAuditRows(prisma, {
+    OR: [{ entityId: { in: [...ids, ...hallIds, ...userIds] } }, { actorId: { in: userIds } }],
   });
   await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.transaction.deleteMany({ where: { bookingId: { in: ids } } });

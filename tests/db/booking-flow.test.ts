@@ -25,6 +25,7 @@ import {
 } from "@/server/bookings/service";
 import { getHallBookings } from "@/server/bookings/queries";
 import { MockPaymentProvider, setPaymentProviderForTests } from "@/server/providers/payment";
+import { purgeTestAuditRows } from "./audit-cleanup";
 
 const prisma = new PrismaClient();
 const settings = { ...DEFAULT_SETTINGS };
@@ -122,7 +123,7 @@ beforeAll(async () => {
 afterAll(async () => {
   const bookings = await prisma.booking.findMany({ where: { hallId }, select: { id: true } });
   const ids = bookings.map((b) => b.id);
-  await prisma.auditLog.deleteMany({ where: { entityId: { in: ids } } });
+  await purgeTestAuditRows(prisma, { entityId: { in: ids } });
   await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.transaction.deleteMany({ where: { bookingId: { in: ids } } });
   await prisma.calendarSlot.deleteMany({ where: { hallId } });

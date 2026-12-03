@@ -32,6 +32,8 @@ export default defineConfig({
     env: {
       MOCK_SMS_OUTBOX: "test-results/sms-outbox.jsonl",
       MOCK_EMAIL_OUTBOX: "test-results/email-outbox.jsonl",
+      // The suite signs in far more often than a person would (tests/db covers the limits).
+      RATE_LIMITS_DISABLED: "true",
     },
   },
 });

@@ -1,0 +1,71 @@
+# Continuous integration (Phase 9): lint, type-check, unit + database tests
+# with coverage, production build and the Playwright E2E suite, on every push
+# and pull request. Uses only throwaway test secrets; no real keys are needed.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DATABASE_URL: postgresql://munasaba:munasaba@localhost:5432/munasaba?schema=public
+  AUTH_SECRET: ci-only-auth-secret-not-used-anywhere-else
+  AUTH_TRUST_HOST: "true"
+  CRON_SECRET: ci-only-cron-secret
+  PAYMENT_WEBHOOK_SECRET: ci-only-webhook-secret
+  APP_URL: http://localhost:3100
+  SMS_PROVIDER: mock
+  EMAIL_PROVIDER: mock
+  PAYMENT_PROVIDER: mock
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  checks:
+    name: Lint, types, tests, build and E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: munasaba
+          POSTGRES_PASSWORD: munasaba
+          POSTGRES_DB: munasaba
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U munasaba"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - name: Migrate and seed the test database
+        run: npx prisma migrate deploy && npm run db:seed
+      - name: Unit and database tests with coverage (src/server >= 80% lines)
+        run: npm run test:coverage
+      - run: npm run build
+      - name: Re-seed for E2E (the database tests leave their own rows only)
+        run: npm run db:seed
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- --trace off
+      - name: Upload the Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7

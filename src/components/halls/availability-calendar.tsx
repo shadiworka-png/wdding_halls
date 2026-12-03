@@ -63,7 +63,6 @@ export function AvailabilityCalendar({
       type="button"
       onClick={() => setSelected(day.date)}
       aria-pressed={selected === day.date}
-      aria-label={dayAriaLabel(day)}
       className={cn(
         "focus-visible:outline-ring w-full rounded-md text-start transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2",
         summaryStyle[day.summary],
@@ -74,26 +73,28 @@ export function AvailabilityCalendar({
           : "flex items-center justify-between gap-3 px-4 py-3",
       )}
     >
+      {/* The name is the sr-only sentence; the compact visible cell is hidden from screen readers. */}
+      <span className="sr-only">{dayAriaLabel(day)}</span>
       {layout === "grid" ? (
-        <>
+        <span aria-hidden className="contents">
           <span className="flex items-baseline justify-between gap-1">
             <span className="text-base">{day.dayNumber}</span>
-            <span className="text-[0.7rem] opacity-80">
+            <span className="text-[0.7rem]">
               {day.hijriMonth ? `${day.hijriDay} ${day.hijriMonth}` : day.hijriDay}
             </span>
           </span>
           <span className="mt-auto text-[0.7rem] leading-tight font-semibold">
             {t.calendar.summary[day.summary]}
           </span>
-        </>
+        </span>
       ) : (
-        <>
+        <span aria-hidden className="contents">
           <span className="flex flex-col">
             <span>{day.gregorianLabel}</span>
-            <span className="text-xs opacity-80">{day.hijriLabel}</span>
+            <span className="text-xs">{day.hijriLabel}</span>
           </span>
           <span className="shrink-0 text-sm font-semibold">{t.calendar.summary[day.summary]}</span>
-        </>
+        </span>
       )}
     </button>
   );
@@ -133,7 +134,7 @@ export function AvailabilityCalendar({
                   {day.inMonth ? (
                     dayButton(day, "grid")
                   ) : (
-                    <span aria-hidden className="text-muted-foreground/60 block p-2 text-sm">
+                    <span aria-hidden className="text-muted-foreground block p-2 text-sm">
                       {day.dayNumber}
                     </span>
                   )}

@@ -67,6 +67,8 @@ export async function setUserStatus(actor: AdminActor, input: unknown) {
     });
     if (!user) throw new AdminError("notFound");
     if (user.role === "ADMIN") throw new AdminError("cannotSuspendAdmin");
+    // A closed account has no personal data left and cannot be reopened.
+    if (user.status === "DELETED") throw new AdminError("accountDeleted");
     if (user.status === status) return;
     await tx.user.update({ where: { id: user.id }, data: { status } });
     await writeAudit(tx, {

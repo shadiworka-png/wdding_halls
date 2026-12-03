@@ -1,0 +1,94 @@
+# Production stack on one server (docs/DEPLOYMENT.md, option A):
+#   db       PostgreSQL 16 (data in the "pgdata" volume)
+#   migrate  applies database migrations, then exits
+#   app      the web app on 127.0.0.1:3000 (Caddy / Nginx with HTTPS in front)
+#   cron     calls the scheduled jobs: bookings every 5 min, notifications every 10 min
+#   backup   daily pg_dump into the "backups" volume, kept 30 days
+# Start (from the repository root):
+#   docker compose -f deploy/docker-compose.prod.yml --env-file .env.production up -d --build
+name: munasaba
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql://${POSTGRES_USER:-munasaba}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-munasaba}?schema=public
+  AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET}
+  AUTH_TRUST_HOST: "true"
+  APP_URL: ${APP_URL:?set APP_URL}
+  APP_ENV: production
+  CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET}
+  PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET}
+  PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+  SMS_PROVIDER: ${SMS_PROVIDER:-mock}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mock}
+  STORAGE_PROVIDER: local
+  STORAGE_DIR: /data/storage
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  ERROR_WEBHOOK_URL: ${ERROR_WEBHOOK_URL:-}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-munasaba}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-munasaba}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-munasaba}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build: { context: .., target: migrate }
+    environment: *app-env
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  app:
+    build:
+      context: ..
+      target: runner
+      args:
+        NEXT_PUBLIC_MAP_TILE_URL: ${NEXT_PUBLIC_MAP_TILE_URL:-}
+    restart: unless-stopped
+    environment: *app-env
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  cron:
+    image: curlimages/curl:8.11.1
+    restart: unless-stopped
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET}
+    depends_on: [app]
+    entrypoint: ["/bin/sh", "/deploy/cron.sh"]
+    volumes:
+      - ./cron.sh:/deploy/cron.sh:ro
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-munasaba}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-munasaba}
+      BACKUP_KEEP_DAYS: "30"
+    depends_on:
+      db: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "/deploy/backup.sh"]
+    volumes:
+      - ./backup.sh:/deploy/backup.sh:ro
+      - backups:/backups
+
+volumes:
+  pgdata:
+  storage:
+  backups:

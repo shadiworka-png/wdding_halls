@@ -78,7 +78,19 @@ export default async function SignUpPage({
           <HallManagerSignUpForm />
         )}
 
-        <p className="text-muted-foreground mt-6 text-center text-sm">
+        <p className="text-muted-foreground mt-6 text-center text-sm" data-testid="sign-up-legal">
+          {t.auth.legalBefore}{" "}
+          <Link href="/terms" className="text-primary font-medium hover:underline">
+            {t.auth.legalTerms}
+          </Link>{" "}
+          {t.auth.legalAnd}
+          <Link href="/privacy" className="text-primary font-medium hover:underline">
+            {t.auth.legalPrivacy}
+          </Link>
+          .
+        </p>
+
+        <p className="text-muted-foreground mt-3 text-center text-sm">
           {t.auth.haveAccount}{" "}
           <Link href="/sign-in" className="text-primary font-medium hover:underline">
             {t.nav.signIn}

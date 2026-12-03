@@ -26,6 +26,7 @@ import {
   updateHallContent,
   type Actor,
 } from "@/server/halls/service";
+import { purgeTestAuditRows } from "./audit-cleanup";
 
 const prisma = new PrismaClient();
 const settings = { ...DEFAULT_SETTINGS };
@@ -127,7 +128,7 @@ afterAll(async () => {
   await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.hall.deleteMany({ where: { id: { in: created } } });
   // Test-only cleanup of this file's own rows (the app never deletes audit rows).
-  await prisma.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
+  await purgeTestAuditRows(prisma, { actorId: { in: userIds } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   setStorage(null);
   await prisma.$disconnect();

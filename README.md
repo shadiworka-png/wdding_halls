@@ -114,6 +114,16 @@ The seed adds past, settled demo bookings with reviews (some with a hall reply),
 
 Limits (review window, photos, chat, date changes) are admin settings (**الإعدادات → التقييمات وتغيير المواعيد والمحادثة**). Assumptions: `docs/DECISIONS.md` X-35 to X-41.
 
+## Hardening and launch (Phase 9)
+
+- **Security** ([`docs/SECURITY.md`](docs/SECURITY.md), OWASP Top 10): every server action and protected route is called as every role in `tests/db/authorization.test.ts`; rate limits on sign-in, OTP and sign-up (stored in the DB, shared by all instances); CSP, HSTS and other headers on every response; the audit log is append-only in the database (a trigger rejects UPDATE / DELETE / TRUNCATE) and records the caller's IP.
+- **Privacy**: `/profile#privacy` downloads all your data as JSON and lets a customer close their account (type «احذف حسابي»; personal data removed, bookings and payments kept). Terms and privacy are linked on the sign-up page.
+- **Observability**: JSON log lines with secrets redacted, `ERROR_WEBHOOK_URL` for unhandled errors, `GET /api/health`, friendly 500 pages with a reference number. Each scheduled job run is logged.
+- **Performance**: hall search loads prices with a sub-query and cover photos for the shown page only; `npm run test:perf` fills an empty scratch DB with 10,000 halls and checks every search stays under 1 s (measured 130–480 ms).
+- **Accessibility**: `tests/e2e/launch.spec.ts` runs axe (WCAG 2.1 A/AA) on 11 key pages and fails on any serious issue.
+- **SEO**: `sitemap.xml`, `robots.txt`, Open Graph image and per-hall Open Graph tags.
+- **Deployment** ([`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)): production `Dockerfile`, `deploy/docker-compose.prod.yml` (PostgreSQL, migrations, app, the scheduler that calls both cron jobs, daily backups kept 30 days), `deploy/Caddyfile` for HTTPS, and CI in `.github/workflows/ci.yml`. What is still needed before launch: [`docs/LAUNCH_CHECKLIST.md`](docs/LAUNCH_CHECKLIST.md).
+
 ## Scripts
 
 | Command                           | What it does                                                                                                          |
@@ -123,6 +133,8 @@ Limits (review window, photos, chat, date changes) are admin settings (**الإ�
 | `npm run typecheck`               | `tsc --noEmit`                                                                                                        |
 | `npm test`                        | Unit tests (Vitest)                                                                                                   |
 | `npm run test:db`                 | Unit + DB integration tests (needs the database)                                                                      |
+| `npm run test:coverage`           | Same, with coverage; fails if `src/server` drops under 80% of lines                                                   |
+| `npm run test:perf`               | Search at 10,000 halls (point `DATABASE_URL` at an EMPTY scratch database)                                            |
 | `npm run test:e2e`                | Playwright against a production build (`npm run build` first, DB seeded). Run `npx playwright install chromium` once. |
 | `npm run db:seed` / `db:reset`    | Seed / reset the database                                                                                             |
 
@@ -144,6 +156,10 @@ src/server/storage   StorageProvider interface + local disk implementation
 src/server/audit     append-only AuditLog writer
 src/lib/notifications/    channel rules, reminder thresholds, email / SMS rendering (pure, unit-tested)
 src/server/notifications  notify() + outbox dispatcher, reminders job, bell, preferences, announcements
+src/server/security  DB-backed rate limits
+src/server/privacy   data export and account closing
+src/server/observability  JSON logger and error reporting hook (src/instrumentation.ts)
+deploy/              production Compose stack, scheduler, backups, Caddy
 src/middleware.ts    route protection by role
 ```
 

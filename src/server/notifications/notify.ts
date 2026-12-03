@@ -1,4 +1,5 @@
 import "server-only";
+import { logger } from "@/server/observability/logger";
 import { after } from "next/server";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { deliveryChannels } from "@/lib/notifications/channels";
@@ -83,7 +84,7 @@ function scheduleDispatch() {
       try {
         await dispatchPendingNotifications();
       } catch (e) {
-        console.error("[notifications] dispatch after request failed", e);
+        logger.error("notifications dispatch after request failed", { error: e });
       }
     });
   } catch {

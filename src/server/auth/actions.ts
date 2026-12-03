@@ -14,6 +14,7 @@ import { getOtpService } from "./otp-service";
 import { hashPassword } from "./password";
 import { requireUser } from "./session";
 import { safeCallbackUrl } from "./roles";
+import { currentClientIp, hitNamedLimit } from "@/server/security/rate-limit";
 import {
   customerEmailSignUpSchema,
   hallManagerSignUpSchema,
@@ -73,6 +74,8 @@ export async function requestOtpAction(input: unknown): Promise<ActionResult> {
   const parsed = otpRequestSchema.safeParse(input);
   if (!parsed.success) return fromZod(parsed.error);
   const { phone } = parsed.data;
+  if (!(await hitNamedLimit("otpRequestPerIp", await currentClientIp())).ok)
+    return { ok: false, error: "tooManyAttempts" };
   const otp = await getOtpService();
   const result = await otp.request(phone);
   if (!result.ok) return { ok: false, error: result.error };
@@ -105,10 +108,15 @@ function uniqueViolation(e: unknown): ErrorKey | null {
   return null;
 }
 
+async function signUpAllowed(): Promise<boolean> {
+  return (await hitNamedLimit("signUpPerIp", await currentClientIp())).ok;
+}
+
 export async function registerCustomerWithEmailAction(input: unknown): Promise<ActionResult> {
   const parsed = customerEmailSignUpSchema.safeParse(input);
   if (!parsed.success) return fromZod(parsed.error);
   const { name, email, password } = parsed.data;
+  if (!(await signUpAllowed())) return { ok: false, error: "tooManyAttempts" };
   try {
     await prisma.user.create({
       data: { name, email, passwordHash: await hashPassword(password), role: "CUSTOMER" },
@@ -125,6 +133,7 @@ export async function registerHallManagerAction(input: unknown): Promise<ActionR
   const parsed = hallManagerSignUpSchema.safeParse(input);
   if (!parsed.success) return fromZod(parsed.error);
   const { name, email, phone, password } = parsed.data;
+  if (!(await signUpAllowed())) return { ok: false, error: "tooManyAttempts" };
   try {
     // Role is fixed here, never taken from input. Admins exist only via seed.
     await prisma.user.create({

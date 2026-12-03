@@ -3,7 +3,7 @@
  */
 export const ROLES = ["CUSTOMER", "HALL_MANAGER", "HALL_STAFF", "ADMIN"] as const;
 export type AppRole = (typeof ROLES)[number];
-export type AppUserStatus = "ACTIVE" | "SUSPENDED";
+export type AppUserStatus = "ACTIVE" | "SUSPENDED" | "DELETED";
 
 /** Which roles may open each protected area. Order: most specific first. */
 export const ROUTE_RULES: ReadonlyArray<{ prefix: string; roles: readonly AppRole[] | "ANY" }> = [
@@ -52,7 +52,8 @@ export function checkAccess(
   allowed: readonly AppRole[] | "ANY",
 ): AccessResult {
   if (!user) return { ok: false, reason: "UNAUTHENTICATED" };
-  if (user.status === "SUSPENDED") return { ok: false, reason: "SUSPENDED" };
+  // A suspended or closed (DELETED) account can do nothing, whatever its role.
+  if (user.status !== "ACTIVE") return { ok: false, reason: "SUSPENDED" };
   if (allowed === "ANY" || allowed.includes(user.role)) return { ok: true };
   return { ok: false, reason: "FORBIDDEN" };
 }

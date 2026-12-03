@@ -24,7 +24,6 @@ export function CompareButton({
       <button
         type="button"
         aria-pressed={on}
-        aria-label={fmt(on ? t.compare.removeLabel : t.compare.addLabel, { hall: name })}
         onClick={() => setFull(!toggle({ slug, name }))}
         className={cn(
           "bg-surface/95 border-border hover:bg-surface focus-visible:outline-ring inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm font-medium shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2",
@@ -33,7 +32,11 @@ export function CompareButton({
         )}
       >
         {on ? <Check className="size-4" aria-hidden /> : <Scale className="size-4" aria-hidden />}
-        {on ? t.compare.added : t.compare.add}
+        {/* Named by sr-only text, not aria-label, so the short visible word never contradicts the name. */}
+        <span className="sr-only">
+          {fmt(on ? t.compare.removeLabel : t.compare.addLabel, { hall: name })}
+        </span>
+        <span aria-hidden>{on ? t.compare.added : t.compare.add}</span>
       </button>
       {full && (
         <span role="alert" className="bg-surface text-danger rounded px-2 py-1 text-xs shadow">

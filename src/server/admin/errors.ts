@@ -21,6 +21,7 @@ export type AdminErrorCode =
   | "amountTooHigh"
   | "cannotSuspendSelf"
   | "cannotSuspendAdmin"
+  | "accountDeleted"
   | "placeInUse"
   | "notDisputable"
   | "disputeResolved"

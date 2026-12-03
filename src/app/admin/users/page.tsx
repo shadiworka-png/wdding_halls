@@ -119,11 +119,20 @@ export default async function AdminUsersPage({
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-col items-start gap-2">
-                    <Badge variant={x.status === "ACTIVE" ? "success" : "danger"}>
+                    <Badge
+                      variant={
+                        x.status === "ACTIVE"
+                          ? "success"
+                          : x.status === "DELETED"
+                            ? "neutral"
+                            : "danger"
+                      }
+                    >
                       {u.statuses[x.status]}
                     </Badge>
                     {x.role !== "ADMIN" &&
                       x.id !== me.id &&
+                      x.status !== "DELETED" &&
                       (x.status === "ACTIVE" ? (
                         <AdminActionDialog
                           action="setUserStatus"

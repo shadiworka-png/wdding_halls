@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+.next
+.storage
+coverage
+test-results
+playwright-report
+blob-report
+.env
+.env.*
+!.env.example
+tests
+deploy
