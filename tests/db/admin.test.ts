@@ -40,6 +40,7 @@ import { openDispute, resolveDispute } from "@/server/admin/disputes";
 import { setUserStatus } from "@/server/admin/users";
 import { updateSettingsSection } from "@/server/admin/settings";
 import { setHallFeatured } from "@/server/admin/content";
+import { listPayoutAccountRequests, reviewPayoutAccount } from "@/server/admin/payout-accounts";
 import { setPayoutAccount } from "@/server/hall-dashboard/finance";
 import { DashboardError } from "@/server/hall-dashboard/access";
 import { MockPaymentProvider, setPaymentProviderForTests } from "@/server/providers/payment";
@@ -625,21 +626,29 @@ describe("settings (A-06), content (A-09) and payout accounts", () => {
     await expectAdmin(setHallFeatured(manager, { hallId, featured: false }), "forbidden");
   });
 
-  it("only the hall's manager sets its payout account, with a valid IBAN", async () => {
+  it("a payout account goes live only after the admin approves it (X-25)", async () => {
+    const hall = () => prisma.hall.findUniqueOrThrow({ where: { id: hallId } });
+    const first = "SA0380000000608010167519";
+    const second = "SA7380000000608010167520";
+
+    // The manager's request is held as pending; nothing is payable to it yet.
     await setPayoutAccount(manager, {
       hallId,
       accountName: "مؤسسة القاعة",
       iban: "SA03 8000 0000 6080 1016 7519",
     });
-    expect((await prisma.hall.findUniqueOrThrow({ where: { id: hallId } })).iban).toBe(
-      "SA0380000000608010167519",
-    );
+    expect(await hall()).toMatchObject({ iban: null, pendingIban: first });
+    expect((await listPayoutAccountRequests(admin)).map((h) => h.id)).toContain(hallId);
+    const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" } });
+    const note = await prisma.notification.findFirst({
+      where: { userId: admins[0]!.id, type: "PAYOUT_ACCOUNT_REQUESTED" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(note).toBeTruthy();
+
+    // Only the hall's own manager may ask, with a valid IBAN; only an admin decides.
     await expect(
-      setPayoutAccount(otherManager, {
-        hallId,
-        accountName: "محتال",
-        iban: "SA0380000000608010167519",
-      }),
+      setPayoutAccount(otherManager, { hallId, accountName: "محتال", iban: second }),
     ).rejects.toBeInstanceOf(DashboardError);
     await expect(
       setPayoutAccount(manager, {
@@ -650,9 +659,43 @@ describe("settings (A-06), content (A-09) and payout accounts", () => {
     ).rejects.toSatisfy(
       (e) => e instanceof DashboardError && e.fieldErrors?.iban === "invalidIban",
     );
-    const audit = await prisma.auditLog.findFirst({
-      where: { entityId: hallId, action: "PAYOUT_ACCOUNT_CHANGED" },
+    await expectAdmin(reviewPayoutAccount(manager, { hallId, approve: true }), "forbidden");
+    await expectAdmin(
+      reviewPayoutAccount(admin, { hallId, approve: false, note: "" }),
+      "validation",
+    );
+
+    await reviewPayoutAccount(admin, { hallId, approve: true });
+    expect(await hall()).toMatchObject({
+      iban: first,
+      payoutAccountName: "مؤسسة القاعة",
+      pendingIban: null,
     });
-    expect(JSON.stringify(audit?.after)).not.toContain("6080");
+
+    // A later change keeps the approved account in use; a rejection drops the request.
+    await setPayoutAccount(manager, { hallId, accountName: "حساب آخر", iban: second });
+    expect(await hall()).toMatchObject({ iban: first, pendingIban: second });
+    await reviewPayoutAccount(admin, { hallId, approve: false, note: "الاسم لا يطابق السجل" });
+    expect(await hall()).toMatchObject({ iban: first, pendingIban: null });
+    await expectAdmin(reviewPayoutAccount(admin, { hallId, approve: true }), "actionNotAllowed");
+
+    // Asking for the approved account again withdraws a pending request.
+    await setPayoutAccount(manager, { hallId, accountName: "حساب آخر", iban: second });
+    await setPayoutAccount(manager, { hallId, accountName: "مؤسسة القاعة", iban: first });
+    expect(await hall()).toMatchObject({ iban: first, pendingIban: null });
+
+    const audit = await prisma.auditLog.findMany({
+      where: { entityId: hallId, action: { startsWith: "PAYOUT_ACCOUNT_" } },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(audit.map((a) => a.action)).toEqual([
+      "PAYOUT_ACCOUNT_REQUESTED",
+      "PAYOUT_ACCOUNT_APPROVED",
+      "PAYOUT_ACCOUNT_REQUESTED",
+      "PAYOUT_ACCOUNT_REJECTED",
+      "PAYOUT_ACCOUNT_REQUESTED",
+      "PAYOUT_ACCOUNT_WITHDRAWN",
+    ]);
+    expect(JSON.stringify(audit.map((a) => [a.before, a.after]))).not.toContain("6080");
   });
 });

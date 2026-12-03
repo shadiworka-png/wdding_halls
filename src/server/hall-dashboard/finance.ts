@@ -5,7 +5,9 @@ import { bookingFinance, canRecordBalance, summarizeFinances } from "@/lib/hall-
 import { recordBalanceSchema } from "@/lib/validation/hall-dashboard";
 import { payoutAccountSchema } from "@/lib/validation/admin";
 import { maskIban } from "@/lib/admin/iban";
+import { fmt, t } from "@/lib/i18n";
 import { writeAudit } from "@/server/audit";
+import { activeAdminIds, notify } from "@/server/notifications/notify";
 import type { Settings } from "@/server/settings/defaults";
 import { DashboardError, requireHallCapability, type Actor } from "./access";
 import { parseOrThrow } from "./parse";
@@ -105,29 +107,61 @@ export async function recordBalancePaid(actor: Actor, input: unknown, now: Date 
 }
 
 /**
- * The bank account the platform sends this hall's payouts to. Only the
- * hall's manager sets it (hall data); every change is audited with the old
- * and new account (masked), and the admin sees it on each payout.
+ * The manager asks for a new payout account (X-25). It is held as pending
+ * and the approved account stays in use until the admin approves it, so a
+ * hijacked manager login cannot redirect payouts on its own. Asking again
+ * replaces the pending request; asking for the approved account withdraws it.
  */
-export async function setPayoutAccount(actor: Actor, input: unknown) {
+export async function setPayoutAccount(actor: Actor, input: unknown, now = new Date()) {
   assertManager(actor);
   const { hallId, accountName, iban } = parseOrThrow(payoutAccountSchema, input);
   return prisma.$transaction(async (tx) => {
     await requireHallCapability(tx, actor, hallId, "viewFinances");
+    // Same row lock as the admin's review, so a decision never lands on a request that just changed.
+    await tx.$queryRaw`SELECT id FROM "Hall" WHERE id = ${hallId} FOR UPDATE`;
     const hall = await tx.hall.findUniqueOrThrow({
       where: { id: hallId },
-      select: { iban: true, payoutAccountName: true },
+      select: {
+        name: true,
+        iban: true,
+        payoutAccountName: true,
+        pendingIban: true,
+        pendingPayoutAccountName: true,
+      },
     });
-    if (hall.iban === iban && hall.payoutAccountName === accountName) return;
-    await tx.hall.update({ where: { id: hallId }, data: { iban, payoutAccountName: accountName } });
+    const sameAsCurrent = hall.iban === iban && hall.payoutAccountName === accountName;
+    const sameAsPending =
+      hall.pendingIban === iban && hall.pendingPayoutAccountName === accountName;
+    if (sameAsPending || (sameAsCurrent && !hall.pendingIban)) return;
+    await tx.hall.update({
+      where: { id: hallId },
+      data: sameAsCurrent
+        ? { pendingIban: null, pendingPayoutAccountName: null, payoutAccountRequestedAt: null }
+        : {
+            pendingIban: iban,
+            pendingPayoutAccountName: accountName,
+            payoutAccountRequestedAt: now,
+          },
+    });
     await writeAudit(tx, {
       actorId: actor.id,
-      action: "PAYOUT_ACCOUNT_CHANGED",
+      action: sameAsCurrent ? "PAYOUT_ACCOUNT_WITHDRAWN" : "PAYOUT_ACCOUNT_REQUESTED",
       entityType: "Hall",
       entityId: hallId,
-      before: { accountName: hall.payoutAccountName, iban: hall.iban ? maskIban(hall.iban) : null },
-      after: { accountName, iban: maskIban(iban) },
+      before: {
+        accountName: hall.payoutAccountName,
+        iban: hall.iban ? maskIban(hall.iban) : null,
+      },
+      after: sameAsCurrent ? undefined : { accountName, iban: maskIban(iban) },
     });
+    if (!sameAsCurrent)
+      await notify(tx, {
+        userIds: await activeAdminIds(tx),
+        type: "PAYOUT_ACCOUNT_REQUESTED",
+        title: t.notifications.payoutAccountRequestedTitle,
+        body: fmt(t.notifications.payoutAccountRequestedBody, { hall: hall.name }),
+        payload: { hallId, href: "/admin/payouts" },
+      });
   });
 }
 
@@ -137,12 +171,21 @@ export async function listPayoutAccounts(actor: Actor) {
   const halls = await prisma.hall.findMany({
     where: { managerId: actor.id },
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, iban: true, payoutAccountName: true },
+    select: {
+      id: true,
+      name: true,
+      iban: true,
+      payoutAccountName: true,
+      pendingIban: true,
+      pendingPayoutAccountName: true,
+    },
   });
   return halls.map((h) => ({
     id: h.id,
     name: h.name,
     accountName: h.payoutAccountName,
     iban: h.iban,
+    pendingAccountName: h.pendingPayoutAccountName,
+    pendingIban: h.pendingIban,
   }));
 }

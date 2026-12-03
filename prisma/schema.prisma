@@ -194,34 +194,38 @@ model OtpCode {
 // ─── Halls ────────────────────────────────────────────────────────────────
 
 model Hall {
-  id                String     @id @default(cuid())
-  managerId         String
-  name              String
-  slug              String     @unique
-  city              String
-  area              String
-  lat               Float?
-  lng               Float?
-  capacityMin       Int
-  capacityMax       Int
-  type              HallType
-  description       String
-  policies          String     @default("")
-  amenities         String[]   @default([])
-  status            HallStatus @default(DRAFT)
-  reviewNote        String?
-  ratingAvg         Float      @default(0)
-  ratingCount       Int        @default(0)
+  id                       String     @id @default(cuid())
+  managerId                String
+  name                     String
+  slug                     String     @unique
+  city                     String
+  area                     String
+  lat                      Float?
+  lng                      Float?
+  capacityMin              Int
+  capacityMax              Int
+  type                     HallType
+  description              String
+  policies                 String     @default("")
+  amenities                String[]   @default([])
+  status                   HallStatus @default(DRAFT)
+  reviewNote               String?
+  ratingAvg                Float      @default(0)
+  ratingCount              Int        @default(0)
   /// Sensitive edits to an approved hall awaiting admin re-approval (see src/server/halls/edit-rules.ts).
-  pendingChanges    Json?
-  submittedAt       DateTime?
-  approvedAt        DateTime?
-  /// Bank account the platform pays this hall's payouts into (set by the manager, audited).
-  iban              String?
-  payoutAccountName String?
-  featured          Boolean    @default(false)
-  createdAt         DateTime   @default(now())
-  updatedAt         DateTime   @updatedAt
+  pendingChanges           Json?
+  submittedAt              DateTime?
+  approvedAt               DateTime?
+  /// Bank account the platform pays this hall's payouts into (approved by the admin, audited).
+  iban                     String?
+  payoutAccountName        String?
+  /// A new account the manager asked for; the approved one above stays in use until the admin approves it.
+  pendingIban              String?
+  pendingPayoutAccountName String?
+  payoutAccountRequestedAt DateTime?
+  featured                 Boolean    @default(false)
+  createdAt                DateTime   @default(now())
+  updatedAt                DateTime   @updatedAt
 
   manager      User           @relation("HallManager", fields: [managerId], references: [id])
   staff        HallStaff[]

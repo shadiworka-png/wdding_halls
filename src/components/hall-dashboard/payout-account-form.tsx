@@ -17,14 +17,19 @@ export function PayoutAccountForm({
   hallName,
   accountName,
   iban,
+  pendingAccountName,
+  pendingIban,
 }: {
   hallId: string;
   hallName: string;
   accountName: string | null;
   iban: string | null;
+  pendingAccountName: string | null;
+  pendingIban: string | null;
 }) {
-  const [name, setName] = React.useState(accountName ?? "");
-  const [value, setValue] = React.useState(iban ? formatIban(iban) : "");
+  const [name, setName] = React.useState(pendingAccountName ?? accountName ?? "");
+  const shownIban = pendingIban ?? iban;
+  const [value, setValue] = React.useState(shownIban ? formatIban(shownIban) : "");
   const [saved, setSaved] = React.useState(false);
   const action = useDashboardAction();
   const p = t.payoutAccount;
@@ -45,6 +50,11 @@ export function PayoutAccountForm({
       <p className="text-muted-foreground text-sm">
         {iban ? fmt(p.current, { account: `${accountName ?? ""} ${maskIban(iban)}` }) : p.none}
       </p>
+      {pendingIban && (
+        <p className="text-status-pending text-sm font-medium">
+          {fmt(p.pending, { account: `${pendingAccountName ?? ""} ${maskIban(pendingIban)}` })}
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field
           id={`pa-name-${hallId}`}

@@ -7,6 +7,7 @@ import {
   moneySettingsSchema,
   placesSettingsSchema,
   resolveDisputeSchema,
+  reviewPayoutAccountSchema,
   reviewReceiptSchema,
 } from "./admin";
 
@@ -192,6 +193,14 @@ describe("admin money actions", () => {
     expect(reviewReceiptSchema.safeParse({ transactionId: id, approve: true }).success).toBe(true);
     expect(
       issues(reviewReceiptSchema.safeParse({ transactionId: id, approve: false, note: "" })),
+    ).toContain("noteRequired");
+  });
+
+  it("needs a note to reject a payout account, not to approve it", () => {
+    const hallId = "c".repeat(25);
+    expect(reviewPayoutAccountSchema.safeParse({ hallId, approve: "true" }).success).toBe(true);
+    expect(
+      issues(reviewPayoutAccountSchema.safeParse({ hallId, approve: false, note: "لا" })),
     ).toContain("noteRequired");
   });
 

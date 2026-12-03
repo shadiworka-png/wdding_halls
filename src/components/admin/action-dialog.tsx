@@ -7,6 +7,7 @@ import {
   completeRefundAction,
   issueRefundAction,
   releasePayoutAction,
+  reviewPayoutAccountAction,
   reviewReceiptAction,
   setUserStatusAction,
 } from "@/server/admin/actions";
@@ -28,6 +29,7 @@ import { useAdminAction } from "./use-admin-action";
 /** Server actions an admin dialog can run, by name (closures cannot cross to the client). */
 const ACTIONS = {
   reviewReceipt: reviewReceiptAction,
+  reviewPayoutAccount: reviewPayoutAccountAction,
   releasePayout: releasePayoutAction,
   completeRefund: completeRefundAction,
   issueRefund: issueRefundAction,

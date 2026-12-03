@@ -269,3 +269,12 @@ export const payoutAccountSchema = z.object({
   accountName: text(2, 120),
   iban: ibanSchema,
 });
+
+/** Admin decision on a hall's requested payout account (X-25). */
+export const reviewPayoutAccountSchema = z
+  .object({
+    hallId: idSchema,
+    approve: bool,
+    note: optionalNote,
+  })
+  .refine((v) => v.approve || v.note.length >= 5, { path: ["note"], message: "noteRequired" });

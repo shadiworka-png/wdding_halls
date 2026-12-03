@@ -105,6 +105,8 @@ export default async function HallFinancesPage({
                 hallName={a.name}
                 accountName={a.accountName}
                 iban={a.iban}
+                pendingAccountName={a.pendingAccountName}
+                pendingIban={a.pendingIban}
               />
             ))}
           </CardContent>

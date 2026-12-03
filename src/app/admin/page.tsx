@@ -17,16 +17,25 @@ export const dynamic = "force-dynamic";
 export default async function AdminPage() {
   await requireRole(["ADMIN"]);
   const settings = await getSettings();
-  const [halls, users, bookings, underReview, pendingChanges, openDisputes, money] =
-    await Promise.all([
-      prisma.hall.count({ where: { status: "APPROVED" } }),
-      prisma.user.count(),
-      prisma.booking.count(),
-      prisma.hall.count({ where: { status: "UNDER_REVIEW" } }),
-      prisma.hall.count({ where: { pendingChanges: { not: Prisma.DbNull } } }),
-      prisma.dispute.count({ where: { status: "OPEN" } }),
-      platformMoneySummary(settings),
-    ]);
+  const [
+    halls,
+    users,
+    bookings,
+    underReview,
+    pendingChanges,
+    openDisputes,
+    money,
+    accountRequests,
+  ] = await Promise.all([
+    prisma.hall.count({ where: { status: "APPROVED" } }),
+    prisma.user.count(),
+    prisma.booking.count(),
+    prisma.hall.count({ where: { status: "UNDER_REVIEW" } }),
+    prisma.hall.count({ where: { pendingChanges: { not: Prisma.DbNull } } }),
+    prisma.dispute.count({ where: { status: "OPEN" } }),
+    platformMoneySummary(settings),
+    prisma.hall.count({ where: { pendingIban: { not: null } } }),
+  ]);
   const { digits } = settings;
   const n = (x: number) => formatNumber(x, digits);
   const m = (x: number) => formatMoney(x, settings.currency, digits);
@@ -53,6 +62,7 @@ export default async function AdminPage() {
       count: money.refundsToSendCount,
       amount: money.refundsToSendAmount,
     },
+    { href: "/admin/payouts", label: o.accountRequests, count: accountRequests },
     { href: "/admin/disputes", label: o.openDisputes, count: openDisputes },
   ];
 

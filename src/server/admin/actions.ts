@@ -13,6 +13,7 @@ import { setUserStatus } from "./users";
 import { resolveDispute } from "./disputes";
 import { updateSettingsSection } from "./settings";
 import { setHallFeatured } from "./content";
+import { reviewPayoutAccount } from "./payout-accounts";
 
 /**
  * Server actions of the site admin (Phase 6). Each one checks the ADMIN role
@@ -112,4 +113,9 @@ export async function setHallFeaturedAction(input: unknown) {
   const result = await run(() => setHallFeatured(user, input));
   if (result.ok) refreshPublic();
   return result;
+}
+
+export async function reviewPayoutAccountAction(input: unknown) {
+  const user = await admin();
+  return run(() => reviewPayoutAccount(user, input));
 }
