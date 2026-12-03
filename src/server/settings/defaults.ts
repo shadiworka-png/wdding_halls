@@ -95,7 +95,7 @@ export const DEFAULT_SETTINGS: Settings = {
   maxPhotoBytes: 5 * 1024 * 1024,
   maxDocumentBytes: 10 * 1024 * 1024,
   weekStartsOn: 0,
-  // Thursday and Friday nights are the peak wedding nights (DECISIONS D-14).
+  // Thursday and Friday nights are the peak wedding nights (DECISIONS X-10).
   weekendDays: [4, 5],
   seasons: [],
   calendarMonthsAhead: 18,
