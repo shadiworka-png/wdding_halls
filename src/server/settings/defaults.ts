@@ -42,6 +42,8 @@ export type Settings = {
   seasons: SeasonRange[];
   /** How many months ahead customers can browse the calendar and search by date. */
   calendarMonthsAhead: number;
+  /** Unpaid booking requests (AWAITING_PAYMENT) one customer may hold at once. */
+  maxUnpaidHoldsPerCustomer: number;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -99,6 +101,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weekendDays: [4, 5],
   seasons: [],
   calendarMonthsAhead: 18,
+  maxUnpaidHoldsPerCustomer: 3,
 };
 
 export type SettingKey = keyof Settings;
