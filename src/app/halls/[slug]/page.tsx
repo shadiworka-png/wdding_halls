@@ -23,6 +23,7 @@ import { searchHorizon, type RawSearchParams } from "@/lib/halls/search-params";
 import { getSettings } from "@/server/settings";
 import { getPublicHall } from "@/server/halls/queries";
 import { getOccupancy } from "@/server/halls/availability";
+import { runBookingTimeouts } from "@/server/bookings/service";
 import { HallGallery } from "@/components/halls/hall-gallery";
 import { AvailabilityCalendar } from "@/components/halls/availability-calendar";
 import { Badge } from "@/components/ui/badge";
@@ -89,6 +90,8 @@ export default async function HallPage({ params, searchParams }: Props) {
   if (compareMonths(month, firstMonth) < 0) month = firstMonth;
   if (compareMonths(month, lastMonth) > 0) month = lastMonth;
 
+  // Release holds whose payment time ran out, so the calendar is never stale.
+  await runBookingTimeouts(settings, new Date(), { hallId: hall.id });
   const grid = monthGrid(month, settings.weekStartsOn);
   const occupancy = await getOccupancy([hall.id], grid[0]![0]!, grid.at(-1)!.at(-1)!);
   const weeks = buildCalendarMonth({
@@ -176,6 +179,7 @@ export default async function HallPage({ params, searchParams }: Props) {
               prevHref={compareMonths(prev, firstMonth) >= 0 ? monthHref(prev) : null}
               nextHref={compareMonths(next, lastMonth) <= 0 ? monthHref(next) : null}
               initialDate={date}
+              bookPath={`/account/book/${hall.slug}`}
             />
           </Section>
 

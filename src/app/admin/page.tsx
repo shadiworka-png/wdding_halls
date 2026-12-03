@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ClipboardCheck } from "lucide-react";
+import { Banknote, ClipboardCheck } from "lucide-react";
 import { Prisma } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
@@ -30,12 +30,20 @@ export default async function AdminPage() {
         title={t.dashboards.adminTitle}
         subtitle={t.dashboards.adminSubtitle}
         action={
-          <Button asChild>
-            <Link href="/admin/halls">
-              <ClipboardCheck aria-hidden />
-              {t.adminHalls.queueLink}
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link href="/admin/transactions">
+                <Banknote aria-hidden />
+                {t.adminMoney.title}
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href="/admin/halls">
+                <ClipboardCheck aria-hidden />
+                {t.adminHalls.queueLink}
+              </Link>
+            </Button>
+          </div>
         }
       />
       <div className="mb-4 grid gap-4 sm:grid-cols-2">

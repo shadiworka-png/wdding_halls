@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { CalendarCheck, Plus } from "lucide-react";
 import { Building2 } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { prisma } from "@/lib/prisma";
@@ -45,13 +45,31 @@ export default async function HallDashboardPage() {
       </Link>
     </Button>
   ) : undefined;
+  const awaiting = await prisma.booking.count({
+    where: {
+      status: "AWAITING_HALL_CONFIRMATION",
+      hall: isManager ? { managerId: user.id } : { staff: { some: { userId: user.id } } },
+    },
+  });
+  const headerActions = (
+    <div className="flex flex-wrap gap-2">
+      <Button asChild variant="outline">
+        <Link href={`/hall-dashboard/bookings${awaiting > 0 ? "?filter=action" : ""}`}>
+          <CalendarCheck aria-hidden />
+          {t.booking.bookingsLink}
+          {awaiting > 0 && ` (${formatNumber(awaiting, settings.digits)})`}
+        </Link>
+      </Button>
+      {addButton}
+    </div>
+  );
 
   return (
     <>
       <PageHeader
         title={t.dashboards.hallTitle}
         subtitle={t.dashboards.hallSubtitle}
-        action={halls.length > 0 ? addButton : undefined}
+        action={halls.length > 0 ? headerActions : undefined}
       />
       {halls.length === 0 ? (
         <EmptyState
