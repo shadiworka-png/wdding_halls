@@ -30,6 +30,20 @@ export type SiteContent = {
   privacy: string;
 };
 
+/** S-04: when deadline and event reminders go out (SPEC §5.3 matrix). */
+export type NotificationReminders = {
+  /** Customer: hours before the payment deadline. */
+  paymentHoursBefore: number[];
+  /** Hall manager: hours before the confirmation deadline. */
+  confirmHoursBefore: number[];
+  /** Customer: days before the event. */
+  eventDaysBeforeCustomer: number[];
+  /** Hall manager and staff: days before the event. */
+  eventDaysBeforeHall: number[];
+  /** Customer and manager: days before the event while the balance is not recorded as paid. */
+  balanceDaysBefore: number;
+};
+
 export type Settings = {
   depositPercent: number;
   commissionPercent: number;
@@ -65,6 +79,7 @@ export type Settings = {
   maxUnpaidHoldsPerCustomer: number;
   bankTransfer: BankTransferConfig;
   siteContent: SiteContent;
+  notificationReminders: NotificationReminders;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -130,6 +145,13 @@ export const DEFAULT_SETTINGS: Settings = {
     bankName: "بنك تجريبي",
     accountName: "منصة مناسبة (حساب تجريبي)",
     iban: "SA0380000000608010167519",
+  },
+  notificationReminders: {
+    paymentHoursBefore: [6],
+    confirmHoursBefore: [24, 6],
+    eventDaysBeforeCustomer: [7, 1],
+    eventDaysBeforeHall: [1],
+    balanceDaysBefore: 3,
   },
   siteContent: {
     bannerTitle: "",

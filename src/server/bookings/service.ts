@@ -17,7 +17,7 @@ import {
 } from "@/lib/bookings/state-machine";
 import { bookingRequestSchema, rejectBookingSchema } from "@/lib/validation/booking";
 import { writeAudit } from "@/server/audit";
-import { activeAdminIds, notify } from "@/server/notifications/notify";
+import { activeAdminIds, hallStaffIds, notify } from "@/server/notifications/notify";
 import { getPaymentProvider } from "@/server/providers/payment";
 import { getStorage } from "@/server/storage";
 import { checkUpload } from "@/lib/files";
@@ -173,6 +173,8 @@ function describeBooking(
 }
 
 const bookingPath = (code: string) => `/account/bookings/${code}`;
+const hallBookingPath = (code: string) => `/hall-dashboard/bookings/${code}`;
+const adminBookingPath = (code: string) => `/admin/bookings/${code}`;
 
 // ─── Refunds ──────────────────────────────────────────────────────────────
 
@@ -405,11 +407,11 @@ export async function createBooking(
           payload: { bookingId: created.id, href: bookingPath(created.code) },
         });
         await notify(tx, {
-          userIds: [hall.managerId],
+          userIds: [hall.managerId, ...(await hallStaffIds(tx, hall.id))],
           type: "BOOKING_REQUESTED",
           title: t.notifications.bookingRequestedTitle,
           body: fmt(t.notifications.bookingRequestedBody, vars),
-          payload: { bookingId: created.id, href: "/hall-dashboard/bookings" },
+          payload: { bookingId: created.id, href: hallBookingPath(created.code) },
         });
         return created;
       });
@@ -693,14 +695,14 @@ export async function applySucceededDeposit(
       ...vars,
       hours: settings.confirmTimeoutHours,
     }),
-    payload: { bookingId: booking.id, href: "/hall-dashboard/bookings" },
+    payload: { bookingId: booking.id, href: hallBookingPath(booking.code) },
   });
   await notify(tx, {
     userIds: await activeAdminIds(tx),
     type: "DEPOSIT_RECEIVED",
     title: t.notifications.depositReceivedTitle,
     body: fmt(t.notifications.depositReceivedBody, { ...vars, amount: money }),
-    payload: { bookingId: booking.id, href: "/admin/transactions" },
+    payload: { bookingId: booking.id, href: adminBookingPath(booking.code) },
   });
   return "paid";
 }
@@ -791,7 +793,10 @@ export async function confirmLocked(
       ? t.notifications.bookingConfirmedByPlatformTitle
       : t.notifications.bookingConfirmedAdminTitle,
     body: fmt(t.notifications.bookingConfirmedBody, vars),
-    payload: { bookingId: booking.id },
+    payload: {
+      bookingId: booking.id,
+      href: by.byPlatform ? hallBookingPath(booking.code) : adminBookingPath(booking.code),
+    },
   });
 }
 
@@ -869,7 +874,7 @@ async function rejectLocked(
         : t.notifications.bookingAutoRejectedAdminBody,
       vars,
     ),
-    payload: { bookingId: booking.id },
+    payload: { bookingId: booking.id, href: adminBookingPath(booking.code) },
   });
 }
 
@@ -999,16 +1004,35 @@ export async function cancelLocked(
     amount,
   });
   await notify(tx, {
-    userIds: [
-      booking.customerId,
-      booking.hall.managerId,
-      ...(paid ? await activeAdminIds(tx) : []),
-    ],
+    userIds: [booking.customerId],
     type: "BOOKING_CANCELLED",
     title: t.notifications.bookingCancelledTitle,
     body,
-    payload: { bookingId: booking.id },
+    payload: { bookingId: booking.id, href: bookingPath(booking.code) },
   });
+  await notify(tx, {
+    userIds: [booking.hall.managerId],
+    type: "BOOKING_CANCELLED",
+    title: t.notifications.bookingCancelledTitle,
+    body,
+    payload: { bookingId: booking.id, href: hallBookingPath(booking.code) },
+  });
+  // Staff see the freed date but not the money (H-14).
+  await notify(tx, {
+    userIds: await hallStaffIds(tx, booking.hallId),
+    type: "BOOKING_CANCELLED",
+    title: t.notifications.bookingCancelledTitle,
+    body: fmt(t.notifications.bookingCancelledStaffBody, vars),
+    payload: { bookingId: booking.id, href: hallBookingPath(booking.code) },
+  });
+  if (paid)
+    await notify(tx, {
+      userIds: await activeAdminIds(tx),
+      type: "BOOKING_CANCELLED",
+      title: t.notifications.bookingCancelledTitle,
+      body,
+      payload: { bookingId: booking.id, href: adminBookingPath(booking.code) },
+    });
   return quote;
 }
 
@@ -1075,11 +1099,11 @@ export async function runBookingTimeouts(
         payload: { bookingId: id, href: bookingPath(b.code) },
       });
       await notify(tx, {
-        userIds: [b.hall.managerId],
+        userIds: [b.hall.managerId, ...(await hallStaffIds(tx, b.hallId))],
         type: "BOOKING_EXPIRED",
         title: t.notifications.bookingExpiredTitle,
         body: fmt(t.notifications.bookingExpiredHallBody, vars),
-        payload: { bookingId: id },
+        payload: { bookingId: id, href: hallBookingPath(b.code) },
       });
       expired++;
     });

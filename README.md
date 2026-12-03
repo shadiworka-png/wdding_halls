@@ -87,6 +87,18 @@ Sign in as `admin@munasaba.test`; `/admin` has a section for every admin task:
 
 Every admin service starts with a server-side admin check (`src/server/admin/`); the pure rules are in `src/lib/admin/` (unit-tested).
 
+## Try notifications (Phase 7)
+
+Every event in the SPEC §5.3 matrix notifies the right people in-app (the bell in the header, `/notifications`), by email and, for urgent events, by SMS. Email and SMS go through `EmailProvider` / `SmsProvider`; in development the **mock** providers print them in the server console (set `MOCK_EMAIL_OUTBOX` / `MOCK_SMS_OUTBOX` to also append them to a file).
+
+1. As `admin@munasaba.test`, **التعميمات** (`/admin/announcements`) sends an announcement to all users, customers, or halls (in-app always, email / SMS if ticked), lists past announcements and shows the email / SMS outbox health (pending, sent, failed and the latest errors).
+2. As `customer3@munasaba.test`, the bell shows the unread count; `/notifications` lists everything, opening an item marks it read and goes to its page; **تعليم الكل كمقروء** clears the count.
+3. **الملف الشخصي → تفضيلات الإشعارات** (`/profile#notifications`): in-app is always on; email and SMS can each be switched off.
+4. Book, pay, confirm or cancel (see Phase 4) and watch the bell and the server console of each party. Hall staff get new requests, expiries, cancellations (without amounts) and event reminders, never money events.
+5. Reminders (payment deadline 6h before, hall confirmation 24h and 6h before, event 7 and 1 days before for the customer and 1 day before for the hall, unpaid balance 3 days before) are admin settings (**الإعدادات → مواعيد التذكير**) and are sent once each by the scheduled job.
+
+**How delivery works.** `notify()` (`src/server/notifications/notify.ts`) runs inside the same DB transaction as the event: it writes the in-app row and one outbox row per email / SMS. After the request finishes, the outbox is sent (`dispatch.ts`); a failed send is retried after 1, 5, 15 and 60 minutes and then marked failed. Concurrent senders claim rows with `FOR UPDATE SKIP LOCKED`, so nothing is sent twice. A scheduled job must call `POST /api/cron/notifications` (`Authorization: Bearer $CRON_SECRET`) every 5–15 minutes: it queues due reminders and sends anything still pending (retries, and outbox rows written outside a web request, such as by the bookings job).
+
 ## Scripts
 
 | Command                           | What it does                                                                                                          |
@@ -115,7 +127,8 @@ src/lib/bookings/    booking state machine, deposit/refund/commission maths (pur
 src/server/bookings/ booking service (request, pay, confirm/reject, cancel, timeouts), actions, queries
 src/server/storage   StorageProvider interface + local disk implementation
 src/server/audit     append-only AuditLog writer
-src/server/notifications  notify() stub that records in-app Notification rows
+src/lib/notifications/    channel rules, reminder thresholds, email / SMS rendering (pure, unit-tested)
+src/server/notifications  notify() + outbox dispatcher, reminders job, bell, preferences, announcements
 src/middleware.ts    route protection by role
 ```
 

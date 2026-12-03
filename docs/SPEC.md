@@ -251,7 +251,7 @@ Results: grid (map view later [Added]), match count, removable filter chips, sor
 
 ### 5.3 Notifications
 
-Channels: in-app (bell), email, SMS. WhatsApp and push are later [Added]. Users choose channels in settings; in-app is always on. SMS and email go through provider interfaces (mock in development).
+Channels: in-app (bell), email, SMS. WhatsApp and push are later [Added]. Users choose channels in settings; in-app is always on. SMS and email go through provider interfaces (mock in development). Which events also go by SMS, reminder timing, staff recipients and announcements: `DECISIONS.md` X-30 to X-34. Review requests, new reviews and flagged reviews arrive with reviews in Phase 8.
 
 | Event | Customer | Hall Manager | Site Admin |
 |---|---|---|---|

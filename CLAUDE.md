@@ -80,7 +80,7 @@ Tick a phase only when its code is merged, tested and summarized.
 - [x] Phase 4 — Booking & deposit
 - [x] Phase 5 — Hall manager dashboard
 - [x] Phase 6 — Site admin dashboard
-- [ ] Phase 7 — Notifications
+- [x] Phase 7 — Notifications
 - [ ] Phase 8 — Reviews, favourites & extras
 - [ ] Phase 9 — Hardening & launch
 

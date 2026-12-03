@@ -159,6 +159,7 @@ describe("booking request", () => {
     expect(lines).toHaveLength(2);
     const notes = await prisma.notification.findMany({
       where: {
+        channel: "IN_APP",
         userId: { in: [customers[0]!.id, manager.id] },
         payload: { path: ["bookingId"], equals: b.id },
       },
