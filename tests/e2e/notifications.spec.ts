@@ -41,7 +41,7 @@ test("admin announcement reaches the customer's bell and email", async ({ page }
   await signInWithPassword(page, "customer3@munasaba.test");
   await expect(page).toHaveURL(/\/account$/);
   const bell = page.getByTestId("notification-bell");
-  await expect(bell).toHaveAttribute("aria-label", /غير مقروءة/);
+  await expect(bell).toHaveAccessibleName(/غير مقروءة/);
   await bell.click();
   await expect(page).toHaveURL(/\/notifications$/);
   const item = page.getByTestId("inbox").getByRole("link", { name: new RegExp(title) });
