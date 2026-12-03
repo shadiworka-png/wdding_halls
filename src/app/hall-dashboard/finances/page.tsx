@@ -7,7 +7,9 @@ import { requireRole } from "@/server/auth/session";
 import { getSettings } from "@/server/settings";
 import { runBookingTimeouts } from "@/server/bookings/service";
 import { listDashboardHalls } from "@/server/hall-dashboard/access";
-import { getHallFinances } from "@/server/hall-dashboard/finance";
+import { getHallFinances, listPayoutAccounts } from "@/server/hall-dashboard/finance";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PayoutAccountForm } from "@/components/hall-dashboard/payout-account-form";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatCard } from "@/components/layout/stat-card";
@@ -44,6 +46,7 @@ export default async function HallFinancesPage({
   const now = new Date();
   for (const h of halls) await runBookingTimeouts(settings, now, { hallId: h.id });
   const { rows, summary } = await getHallFinances(user, { hallId }, settings);
+  const accounts = await listPayoutAccounts(user);
   const { digits } = settings;
   const money = (m: number) => formatMoney(m, settings.currency, digits);
   const f = t.hallDashboard.finances;
@@ -87,6 +90,26 @@ export default async function HallFinancesPage({
         <StatCard label={f.balancesDue} value={money(summary.balancesDue)} />
         <StatCard label={f.balancesCollected} value={money(summary.balancesCollected)} />
       </div>
+
+      {accounts.length > 0 && (
+        <Card className="mb-8">
+          <CardHeader>
+            <CardTitle>{t.payoutAccount.title}</CardTitle>
+            <p className="text-muted-foreground text-sm">{t.payoutAccount.hint}</p>
+          </CardHeader>
+          <CardContent className="divide-border flex flex-col divide-y [&>*]:py-4 [&>*:first-child]:pt-0">
+            {accounts.map((a) => (
+              <PayoutAccountForm
+                key={a.id}
+                hallId={a.id}
+                hallName={a.name}
+                accountName={a.accountName}
+                iban={a.iban}
+              />
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {rows.length === 0 ? (
         <EmptyState icon={<Banknote />} title={f.empty} description={f.emptyHint} />

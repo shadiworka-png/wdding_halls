@@ -29,6 +29,21 @@ export function SiteFooter() {
                 {t.nav.signIn}
               </Link>
             </li>
+            <li>
+              <Link className="hover:text-foreground" href="/faq">
+                {t.sitePages.faq}
+              </Link>
+            </li>
+            <li>
+              <Link className="hover:text-foreground" href="/terms">
+                {t.sitePages.terms}
+              </Link>
+            </li>
+            <li>
+              <Link className="hover:text-foreground" href="/privacy">
+                {t.sitePages.privacy}
+              </Link>
+            </li>
           </ul>
         </nav>
         <div>
