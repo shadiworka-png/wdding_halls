@@ -103,3 +103,45 @@ test("non-admins cannot open admin pages", async ({ page }) => {
     expect(res?.status()).toBe(403);
   }
 });
+
+/** A valid Saudi IBAN with a random account number (mod-97 check digits). */
+function randomIban() {
+  const bban = `80000000${Math.floor(Math.random() * 1e12)
+    .toString()
+    .padStart(12, "0")}`;
+  const digits = `${bban}281000`; // "SA00" → S=28, A=10, 00
+  const check = 98 - Number(BigInt(digits) % 97n);
+  return `SA${String(check).padStart(2, "0")}${bban}`;
+}
+
+test("a hall's new payout account waits for the admin before it is used", async ({ page }) => {
+  const iban = randomIban();
+  await signIn(page, "manager1@munasaba.test");
+  await page.goto("/hall-dashboard/finances");
+  const form = page.locator('[data-testid^="payout-account-"]').first();
+  const hallId = (await form.getAttribute("data-testid"))!.replace("payout-account-", "");
+  await form.getByLabel("اسم صاحب الحساب").fill("مؤسسة تجريبية");
+  await form.getByLabel("رقم الآيبان").fill(iban);
+  await form.getByRole("button", { name: "أرسل للاعتماد" }).click();
+  await expect(form.getByText("أُرسل الحساب للإدارة لاعتماده.")).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByTestId(`payout-account-${hallId}`).getByText(/بانتظار اعتماد الإدارة/),
+  ).toBeVisible();
+
+  await signOut(page);
+  await signIn(page, "admin@munasaba.test");
+  await page.goto("/admin/payouts");
+  const request = page.getByTestId(`account-request-${hallId}`);
+  await expect(request).toContainText(iban.slice(-4));
+  await request.getByRole("button", { name: /اعتماد الحساب/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "اعتماد الحساب" }).click();
+  await expect(request).toHaveCount(0);
+
+  await signOut(page);
+  await signIn(page, "manager1@munasaba.test");
+  await page.goto("/hall-dashboard/finances");
+  const approved = page.getByTestId(`payout-account-${hallId}`);
+  await expect(approved).toContainText(`الحساب الحالي: مؤسسة تجريبية`);
+  await expect(approved.getByText(/بانتظار اعتماد الإدارة/)).toHaveCount(0);
+});
