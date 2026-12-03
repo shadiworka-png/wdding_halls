@@ -1,4 +1,5 @@
 import "server-only";
+import { logger } from "@/server/observability/logger";
 import { prisma } from "@/lib/prisma";
 import { nextRetryAt } from "@/lib/notifications/channels";
 import { renderEmail, renderSms } from "@/lib/notifications/render";
@@ -84,9 +85,13 @@ export async function dispatchPendingNotifications(
       });
       if (retryAt) result.retrying++;
       else result.failed++;
-      console.error(
-        `[notifications] ${row.channel} ${row.id} failed (attempt ${attempts}): ${message}`,
-      );
+      logger.warn("notification send failed", {
+        channel: row.channel,
+        notificationId: row.id,
+        attempt: attempts,
+        willRetry: Boolean(retryAt),
+        reason: message,
+      });
     }
   }
   return result;
