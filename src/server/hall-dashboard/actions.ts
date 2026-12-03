@@ -8,7 +8,7 @@ import { getSettings } from "@/server/settings";
 import { DashboardError } from "./access";
 import { blockSlot, unblockSlot } from "./calendar";
 import { savePackage, saveService, setCatalogItemActive } from "./catalog";
-import { recordBalancePaid } from "./finance";
+import { recordBalancePaid, setPayoutAccount } from "./finance";
 import { inviteStaff, removeStaffLink, updateStaffLink } from "./staff";
 
 /**
@@ -103,4 +103,9 @@ export async function removeStaffLinkAction(input: unknown) {
 export async function recordBalanceAction(input: unknown) {
   const user = await requireRole(["HALL_MANAGER"]);
   return run(() => recordBalancePaid(user, input));
+}
+
+export async function setPayoutAccountAction(input: unknown) {
+  const user = await requireRole(["HALL_MANAGER"]);
+  return run(() => setPayoutAccount(user, input));
 }

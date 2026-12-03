@@ -28,8 +28,12 @@ export default async function HomePage() {
         />
         <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 pt-16 pb-20 sm:pt-24">
           <div className="max-w-2xl">
-            <h1 className="text-4xl leading-tight font-bold sm:text-5xl">{t.home.heroTitle}</h1>
-            <p className="mt-4 text-lg text-white/85">{t.home.heroSubtitle}</p>
+            <h1 className="text-4xl leading-tight font-bold sm:text-5xl">
+              {settings.siteContent.bannerTitle || t.home.heroTitle}
+            </h1>
+            <p className="mt-4 text-lg text-white/85">
+              {settings.siteContent.bannerSubtitle || t.home.heroSubtitle}
+            </p>
           </div>
           <div className="text-foreground">
             <SearchBar cities={settings.cities.map((c) => c.name)} />

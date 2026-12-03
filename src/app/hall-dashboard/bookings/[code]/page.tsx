@@ -17,6 +17,9 @@ import { CancelBookingDialog } from "@/components/bookings/cancel-booking-dialog
 import { BookingWhen, formatDateTime } from "@/components/hall-dashboard/booking-when";
 import { Deadline } from "@/components/hall-dashboard/deadline";
 import { BalanceBadge, PayoutBadge } from "@/components/hall-dashboard/finance-badges";
+import { OpenDisputeDialog } from "@/components/bookings/open-dispute-dialog";
+import { DisputeNotice } from "@/components/bookings/dispute-notice";
+import { disputeStateFor } from "@/server/admin/disputes";
 import { RecordBalanceDialog } from "@/components/hall-dashboard/record-balance-dialog";
 import {
   Table,
@@ -47,6 +50,11 @@ export default async function HallBookingDetailPage({ params }: Props) {
   const { digits } = settings;
   const money = (m: number) => formatMoney(m, b.currency, digits);
   const d = t.hallDashboard.detail;
+  // Disputes are a manager matter (staff see bookings only).
+  const dispute =
+    user.role === "HALL_MANAGER" && can(access, "viewFinances")
+      ? await disputeStateFor(b.id, b.status)
+      : null;
   const cancelText =
     can(access, "cancelBookings") && b.status === "CONFIRMED"
       ? cancelDialogText(user, b, settings)
@@ -81,8 +89,11 @@ export default async function HallBookingDetailPage({ params }: Props) {
         <p className="text-muted-foreground text-sm">{d.staffView}</p>
       )}
 
+      {dispute && <DisputeNotice latest={dispute.latest} />}
+
       {(can(access, "decideBookings") && b.status === "AWAITING_HALL_CONFIRMATION") ||
-      cancelText ? (
+      cancelText ||
+      dispute?.canOpen ? (
         <div className="flex flex-wrap gap-2">
           {can(access, "decideBookings") && b.status === "AWAITING_HALL_CONFIRMATION" && (
             <HallBookingActions bookingId={b.id} code={b.code} />
@@ -97,6 +108,7 @@ export default async function HallBookingDetailPage({ params }: Props) {
               size="sm"
             />
           )}
+          {dispute?.canOpen && <OpenDisputeDialog bookingId={b.id} code={b.code} />}
         </div>
       ) : null}
 

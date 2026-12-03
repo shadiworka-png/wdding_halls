@@ -16,6 +16,11 @@ import { HallCard } from "@/components/halls/hall-card";
 import { FormError } from "@/components/auth/form-error";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { BankTransferCard } from "@/components/bookings/bank-transfer-card";
+import { OpenDisputeDialog } from "@/components/bookings/open-dispute-dialog";
+import { DisputeNotice } from "@/components/bookings/dispute-notice";
+import { disputeStateFor } from "@/server/admin/disputes";
+import { formatIban } from "@/lib/admin/iban";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +53,14 @@ export default async function BookingDetailPage({ params, searchParams }: Props)
       timeStyle: "short",
       timeZone: settings.timezone,
     }).format(d);
-  const cancelText = cancelDialogText(user, booking, settings);
+  const pendingReceipt = booking.transactions.find(
+    (x) => x.type === "DEPOSIT" && x.method === "BANK_TRANSFER" && x.status === "PENDING",
+  );
+  const rejectedReceipt = booking.transactions.some(
+    (x) => x.type === "DEPOSIT" && x.method === "BANK_TRANSFER" && x.status === "FAILED",
+  );
+  const cancelText = pendingReceipt ? null : cancelDialogText(user, booking, settings);
+  const dispute = await disputeStateFor(booking.id, booking.status);
   const similar =
     booking.status === "REJECTED"
       ? await findSimilarHalls(booking, booking.hall.city, settings)
@@ -101,6 +113,15 @@ export default async function BookingDetailPage({ params, searchParams }: Props)
                 {booking.rejectionReason}
               </p>
             )}
+            {pendingReceipt && (
+              <div role="status" className="bg-status-pending-soft rounded-md px-4 py-3">
+                <p className="font-semibold">{t.bankTransfer.pendingTitle}</p>
+                <p className="text-sm">
+                  {fmt(t.bankTransfer.pending, { amount: money(pendingReceipt.amount) })}
+                </p>
+              </div>
+            )}
+            <DisputeNotice latest={dispute.latest} />
             {booking.refundAmount !== null && booking.refundAmount > 0 && (
               <p>
                 <span className="font-semibold">{t.booking.refunded}: </span>
@@ -108,7 +129,7 @@ export default async function BookingDetailPage({ params, searchParams }: Props)
               </p>
             )}
             <div className="flex flex-wrap gap-3">
-              {booking.status === "AWAITING_PAYMENT" && (
+              {booking.status === "AWAITING_PAYMENT" && !pendingReceipt && (
                 <PayButton
                   bookingId={booking.id}
                   label={fmt(t.booking.payDeposit, { amount: money(booking.depositAmount) })}
@@ -131,8 +152,26 @@ export default async function BookingDetailPage({ params, searchParams }: Props)
                   }
                 />
               )}
+              {dispute.canOpen && <OpenDisputeDialog bookingId={booking.id} code={booking.code} />}
             </div>
           </Card>
+
+          {booking.status === "AWAITING_PAYMENT" &&
+            !pendingReceipt &&
+            settings.bankTransfer.enabled && (
+              <BankTransferCard
+                bookingId={booking.id}
+                code={booking.code}
+                amount={money(booking.depositAmount)}
+                bank={{
+                  bankName: settings.bankTransfer.bankName,
+                  accountName: settings.bankTransfer.accountName,
+                  iban: formatIban(settings.bankTransfer.iban),
+                }}
+                maxMb={Math.floor(settings.maxDocumentBytes / (1024 * 1024))}
+                rejectedBefore={rejectedReceipt}
+              />
+            )}
 
           <Card className="p-6">
             <dl className="grid gap-4 sm:grid-cols-2">
@@ -168,6 +207,17 @@ export default async function BookingDetailPage({ params, searchParams }: Props)
                   >
                     <span>
                       {t.booking.txType[tx.type]}
+                      {tx.method === "BANK_TRANSFER" && ` · ${t.admin.method.BANK_TRANSFER}`}
+                      {tx.receiptUrl && (
+                        <a
+                          href={`/api/receipts/${tx.id}`}
+                          target="_blank"
+                          rel="noopener"
+                          className="text-primary ms-2 text-xs hover:underline"
+                        >
+                          {t.admin.bookings.viewReceipt}
+                        </a>
+                      )}
                       <span className="text-muted-foreground block text-xs">
                         {time(tx.createdAt)}
                       </span>

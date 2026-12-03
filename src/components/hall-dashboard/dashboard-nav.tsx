@@ -8,14 +8,19 @@ import { cn } from "@/lib/utils";
 export function DashboardNav({
   label,
   items,
+  root = "/hall-dashboard",
+  rootAlso = ["/hall-dashboard/halls"],
 }: {
   label: string;
   items: { href: string; label: string }[];
+  /** The overview tab: active only on itself (and `rootAlso` prefixes). */
+  root?: string;
+  rootAlso?: string[];
 }) {
   const pathname = usePathname();
   const isActive = (href: string) =>
-    href === "/hall-dashboard"
-      ? pathname === href || pathname.startsWith("/hall-dashboard/halls")
+    href === root
+      ? pathname === href || rootAlso.some((p) => pathname.startsWith(p))
       : pathname === href || pathname.startsWith(`${href}/`);
   return (
     <nav aria-label={label} className="mb-8 overflow-x-auto print:hidden">

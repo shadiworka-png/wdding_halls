@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Banknote } from "lucide-react";
+import { TabLinks } from "@/components/admin/tab-links";
 import { t } from "@/lib/i18n";
 import { prisma } from "@/lib/prisma";
 import { formatMoney } from "@/lib/format";
@@ -19,17 +21,28 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-export const metadata: Metadata = { title: t.adminMoney.title };
+export const metadata: Metadata = { title: t.admin.transactions.title };
 export const dynamic = "force-dynamic";
 
-/** A-03 (first cut; payouts and the full finance view come in Phase 6). */
-export default async function AdminTransactionsPage() {
+const TX_TYPES = ["DEPOSIT", "REFUND", "COMMISSION", "PAYOUT"] as const;
+
+/** A-03: the ledger: every deposit, refund, commission and payout, newest first. */
+export default async function AdminTransactionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string }>;
+}) {
   await requireRole(["ADMIN"]);
   const settings = await getSettings();
-  const [rows, deposits, refunds] = await Promise.all([
+  const asked = (await searchParams).type;
+  const type = (TX_TYPES as readonly string[]).includes(asked ?? "")
+    ? (asked as (typeof TX_TYPES)[number])
+    : undefined;
+  const [rows, deposits, refunds, released] = await Promise.all([
     prisma.transaction.findMany({
+      where: type ? { type } : undefined,
       orderBy: { createdAt: "desc" },
-      take: 200,
+      take: 300,
       include: {
         booking: { select: { code: true, status: true } },
         hall: { select: { name: true } },
@@ -40,12 +53,18 @@ export default async function AdminTransactionsPage() {
       _sum: { amount: true },
     }),
     prisma.transaction.aggregate({
-      where: { type: "REFUND", status: "SUCCEEDED" },
+      where: { type: "REFUND", status: { in: ["SUCCEEDED", "PENDING"] } },
+      _sum: { amount: true },
+    }),
+    prisma.transaction.aggregate({
+      where: { type: { in: ["PAYOUT", "COMMISSION"] }, status: "SUCCEEDED" },
       _sum: { amount: true },
     }),
   ]);
   const money = (m: number) => formatMoney(m, settings.currency, settings.digits);
-  const held = (deposits._sum.amount ?? 0) - (refunds._sum.amount ?? 0);
+  // Deposits received minus refunds and money already released (commission and payouts).
+  const held =
+    (deposits._sum.amount ?? 0) - (refunds._sum.amount ?? 0) - (released._sum.amount ?? 0);
   const time = (d: Date) =>
     new Intl.DateTimeFormat(`ar-u-nu-${settings.digits}`, {
       dateStyle: "medium",
@@ -55,11 +74,26 @@ export default async function AdminTransactionsPage() {
 
   return (
     <>
-      <PageHeader title={t.adminMoney.title} subtitle={t.adminMoney.subtitle} />
+      <PageHeader title={t.admin.transactions.title} subtitle={t.admin.transactions.subtitle} />
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         <StatCard label={t.adminMoney.held} value={money(held)} />
         <StatCard label={t.adminMoney.refunded} value={money(refunds._sum.amount ?? 0)} />
       </div>
+      <TabLinks
+        label={t.admin.transactions.type}
+        items={[
+          {
+            href: "/admin/transactions",
+            label: t.admin.transactions.allTypes,
+            active: !type,
+          },
+          ...TX_TYPES.map((x) => ({
+            href: `/admin/transactions?type=${x}`,
+            label: t.booking.txType[x],
+            active: x === type,
+          })),
+        ]}
+      />
       {rows.length === 0 ? (
         <EmptyState icon={<Banknote />} title={t.adminMoney.empty} />
       ) : (
@@ -68,6 +102,7 @@ export default async function AdminTransactionsPage() {
             <TableRow>
               <TableHead>{t.adminMoney.date}</TableHead>
               <TableHead>{t.adminMoney.type}</TableHead>
+              <TableHead>{t.admin.bookings.method}</TableHead>
               <TableHead>{t.adminMoney.booking}</TableHead>
               <TableHead>{t.adminMoney.hall}</TableHead>
               <TableHead>{t.adminMoney.amount}</TableHead>
@@ -80,12 +115,29 @@ export default async function AdminTransactionsPage() {
               <TableRow key={r.id}>
                 <TableCell className="text-sm">{time(r.createdAt)}</TableCell>
                 <TableCell>{t.booking.txType[r.type]}</TableCell>
+                <TableCell className="text-sm">
+                  {t.admin.method[r.method]}
+                  {r.receiptUrl && (
+                    <a
+                      href={`/api/receipts/${r.id}`}
+                      target="_blank"
+                      rel="noopener"
+                      className="text-primary block text-xs hover:underline"
+                    >
+                      {t.admin.bookings.viewReceipt}
+                    </a>
+                  )}
+                </TableCell>
                 <TableCell>
                   {r.booking && (
                     <span className="flex flex-col items-start gap-1">
-                      <span className="font-mono text-sm" dir="ltr">
+                      <Link
+                        href={`/admin/bookings/${r.booking.code}`}
+                        className="text-primary font-mono text-sm hover:underline"
+                        dir="ltr"
+                      >
                         {r.booking.code}
-                      </span>
+                      </Link>
                       <BookingStatusBadge status={r.booking.status} />
                     </span>
                   )}

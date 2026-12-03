@@ -11,6 +11,25 @@ export type CityConfig = { name: string; areas: string[] };
 /** A date range (inclusive, YYYY-MM-DD) priced as the SEASON day type, e.g. Eid. */
 export type SeasonRange = { name: string; from: string; to: string };
 
+/** The platform's account customers transfer deposits to (C-08). Fictional by default. */
+export type BankTransferConfig = {
+  enabled: boolean;
+  bankName: string;
+  accountName: string;
+  iban: string;
+};
+
+export type FaqItem = { question: string; answer: string };
+
+/** A-09: site content the admin edits (empty banner fields = the built-in home text). */
+export type SiteContent = {
+  bannerTitle: string;
+  bannerSubtitle: string;
+  faq: FaqItem[];
+  terms: string;
+  privacy: string;
+};
+
 export type Settings = {
   depositPercent: number;
   commissionPercent: number;
@@ -44,6 +63,8 @@ export type Settings = {
   calendarMonthsAhead: number;
   /** Unpaid booking requests (AWAITING_PAYMENT) one customer may hold at once. */
   maxUnpaidHoldsPerCustomer: number;
+  bankTransfer: BankTransferConfig;
+  siteContent: SiteContent;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -102,6 +123,39 @@ export const DEFAULT_SETTINGS: Settings = {
   seasons: [],
   calendarMonthsAhead: 18,
   maxUnpaidHoldsPerCustomer: 3,
+  // Fictional account (the repository is public); the admin sets the real one.
+  // The IBAN is the format example from the national IBAN registry.
+  bankTransfer: {
+    enabled: true,
+    bankName: "بنك تجريبي",
+    accountName: "منصة مناسبة (حساب تجريبي)",
+    iban: "SA0380000000608010167519",
+  },
+  siteContent: {
+    bannerTitle: "",
+    bannerSubtitle: "",
+    faq: [
+      {
+        question: "لمن أدفع العربون؟",
+        answer:
+          "تدفع العربون لمنصة مناسبة وليس للقاعة. نحتفظ به حتى تؤكد القاعة حجزك، وإن رفضت القاعة يُسترد كاملًا.",
+      },
+      {
+        question: "كم أسترد إذا ألغيت حجزي؟",
+        answer:
+          "قبل تأكيد القاعة تسترد العربون كاملًا. بعد التأكيد: 30 يومًا فأكثر قبل المناسبة 100%، ومن 15 إلى 29 يومًا 50%، وأقل من 15 يومًا لا يُسترد.",
+      },
+      {
+        question: "هل يمكنني الدفع بتحويل بنكي؟",
+        answer:
+          "نعم. اختر التحويل البنكي في صفحة الحجز، وحوّل المبلغ إلى حساب المنصة، ثم ارفع صورة الإيصال لتراجعه الإدارة.",
+      },
+    ],
+    terms:
+      "مسودة: تُكتب الشروط والأحكام النهائية بعد اعتمادها قانونيًا.\n\nتعمل منصة مناسبة وسيطًا بين العملاء والقاعات، وتحتفظ بعربون الحجز حتى تأكيده وفق سياسة الإلغاء المعلنة.",
+    privacy:
+      "مسودة: تُكتب سياسة الخصوصية النهائية وفق نظام حماية البيانات في بلد الإطلاق.\n\nلا يظهر رقم جوال العميل للقاعة إلا بعد تأكيد الحجز، ولا نخزّن بيانات البطاقات.",
+  },
 };
 
 export type SettingKey = keyof Settings;

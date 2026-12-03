@@ -14,6 +14,9 @@ export function TableHeader(props: React.HTMLAttributes<HTMLTableSectionElement>
 export function TableBody(props: React.HTMLAttributes<HTMLTableSectionElement>) {
   return <tbody className="[&_tr:last-child]:border-0" {...props} />;
 }
+export function TableFooter(props: React.HTMLAttributes<HTMLTableSectionElement>) {
+  return <tfoot className="border-border border-t-2 font-semibold" {...props} />;
+}
 export function TableRow({ className, ...props }: React.HTMLAttributes<HTMLTableRowElement>) {
   return (
     <tr

@@ -10,8 +10,11 @@
  *    A cancelled booking never took place, so its commission is the % of
  *    the retained deposit only.
  *  - The payout falls due on confirmation or after the event (payoutTiming
- *    setting); a cancelled booking's retained deposit is due at once.
- *    Admin releases payouts in Phase 6; until then they show as due.
+ *    setting); a cancelled booking's retained deposit is due at once. The
+ *    admin releases it (Phase 6): one COMMISSION and one PAYOUT row.
+ *  - A refund still waiting to be sent by bank transfer (PENDING) is already
+ *    owed to the customer, so it counts as refunded and holds the payout
+ *    back until it is sent.
  *  - The remaining balance is paid by the customer directly at the hall and
  *    recorded by the manager (H-10, DECISIONS D-07).
  */
@@ -29,14 +32,22 @@ export type BalanceState = "NONE" | "DUE" | "PAID";
 
 export type BookingFinance = {
   depositPaid: number;
+  /** Refunded or owed back to the customer (includes refundPending). */
   refunded: number;
+  /** Refunds recorded but not yet sent (manual bank transfers). */
+  refundPending: number;
   retained: number;
   commission: number;
   hallShare: number;
   payoutReceived: number;
+  commissionTaken: number;
   heldByPlatform: number;
+  /** Paid out + commission beyond what is retained (a refund after the payout). */
+  overpaid: number;
   payoutState: PayoutState;
   payoutOutstanding: number;
+  /** The booking has reached the point where the platform settles with the hall. */
+  settlementEligible: boolean;
   balanceAmount: number;
   balanceState: BalanceState;
 };
@@ -52,25 +63,29 @@ export function bookingFinance(
   txns: readonly FinanceTxn[],
   payoutTiming: "ON_CONFIRMATION" | "AFTER_EVENT",
 ): BookingFinance {
-  const sum = (type: FinanceTxn["type"]) =>
-    txns
-      .filter((x) => x.type === type && x.status === "SUCCEEDED")
-      .reduce((s, x) => s + x.amount, 0);
+  const sum = (type: FinanceTxn["type"], status: FinanceTxn["status"] = "SUCCEEDED") =>
+    txns.filter((x) => x.type === type && x.status === status).reduce((s, x) => s + x.amount, 0);
   const depositPaid = sum("DEPOSIT");
-  const refunded = Math.min(depositPaid, sum("REFUND"));
+  const refundPending = sum("REFUND", "PENDING");
+  const refunded = Math.min(depositPaid, sum("REFUND") + refundPending);
   const retained = depositPaid - refunded;
   const commission = bookingCommission(booking, retained);
   const hallShare = retained - commission;
   const payoutReceived = sum("PAYOUT");
   const commissionTaken = sum("COMMISSION");
   const heldByPlatform = Math.max(0, retained - payoutReceived - commissionTaken);
+  const overpaid = Math.max(0, payoutReceived + commissionTaken - retained);
+
+  const settlementEligible =
+    retained > 0 &&
+    (booking.status === "COMPLETED" ||
+      booking.status === "CANCELLED" ||
+      (booking.status === "CONFIRMED" && payoutTiming === "ON_CONFIRMATION"));
 
   let payoutState: PayoutState;
   if (hallShare <= 0) payoutState = "NONE";
   else if (payoutReceived >= hallShare) payoutState = "PAID";
-  else if (booking.status === "COMPLETED" || booking.status === "CANCELLED") payoutState = "DUE";
-  else if (booking.status === "CONFIRMED")
-    payoutState = payoutTiming === "ON_CONFIRMATION" ? "DUE" : "HELD";
+  else if (settlementEligible && refundPending === 0) payoutState = "DUE";
   else payoutState = "HELD";
 
   const balanceApplies = booking.status === "CONFIRMED" || booking.status === "COMPLETED";
@@ -80,13 +95,17 @@ export function bookingFinance(
   return {
     depositPaid,
     refunded,
+    refundPending,
     retained,
     commission,
     hallShare,
     payoutReceived,
+    commissionTaken,
     heldByPlatform,
+    overpaid,
     payoutState,
     payoutOutstanding: Math.max(0, hallShare - payoutReceived),
+    settlementEligible,
     balanceAmount: balanceApplies ? booking.balanceAmount : 0,
     balanceState,
   };
