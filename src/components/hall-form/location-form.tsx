@@ -18,6 +18,7 @@ import { errorText } from "@/components/auth/use-action-form";
 import { FormActions, SensitiveHint } from "./form-actions";
 import { useHallAction } from "./use-hall-action";
 import { Notice } from "./notice";
+import { LocationPicker } from "@/components/maps/location-picker";
 
 type Values = z.input<typeof locationSchema>;
 
@@ -107,6 +108,14 @@ export function LocationForm({
           </NativeSelect>
         </Field>
       </div>
+      <LocationPicker
+        lat={hasCoords ? latN : null}
+        lng={hasCoords ? lngN : null}
+        onChange={(la, ln) => {
+          setValue("lat", la.toFixed(6), { shouldValidate: true, shouldDirty: true });
+          setValue("lng", ln.toFixed(6), { shouldValidate: true, shouldDirty: true });
+        }}
+      />
       <p className="text-muted-foreground text-sm">{t.hallForm.coordsHint}</p>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field id="h-lat" label={t.hallForm.lat} error={errorText(e.lat?.message)}>
