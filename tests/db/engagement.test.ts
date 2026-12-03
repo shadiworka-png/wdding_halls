@@ -45,6 +45,7 @@ import { getPublicHall } from "@/server/halls/queries";
 import { EngagementError } from "@/server/engagement/errors";
 import { MockPaymentProvider, setPaymentProviderForTests } from "@/server/providers/payment";
 import { getStorage } from "@/server/storage";
+import { purgeTestAuditRows } from "./audit-cleanup";
 
 const prisma = new PrismaClient();
 const settings = { ...DEFAULT_SETTINGS };
@@ -168,13 +169,11 @@ afterAll(async () => {
   const ids = bookings.map((b) => b.id);
   const reviews = await prisma.review.findMany({ where: { hallId: { in: hallIds } } });
   for (const r of reviews) for (const k of r.photos) await getStorage().delete(k);
-  await prisma.auditLog.deleteMany({
-    where: {
-      OR: [
-        { entityId: { in: [...ids, ...hallIds, ...reviews.map((r) => r.id)] } },
-        { actorId: { in: userIds } },
-      ],
-    },
+  await purgeTestAuditRows(prisma, {
+    OR: [
+      { entityId: { in: [...ids, ...hallIds, ...reviews.map((r) => r.id)] } },
+      { actorId: { in: userIds } },
+    ],
   });
   await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.review.deleteMany({ where: { hallId: { in: hallIds } } });

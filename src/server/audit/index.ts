@@ -1,13 +1,15 @@
 import "server-only";
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { currentClientIp } from "@/server/security/rate-limit";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
 /**
- * Appends one AuditLog row. The audit log is append-only: there is no update
- * or delete helper, and none may be added (CLAUDE.md).
+ * Appends one AuditLog row, with the caller's IP when it runs inside a
+ * request. The audit log is append-only: there is no update or delete
+ * helper, none may be added (CLAUDE.md), and a database trigger rejects both.
  */
-export function writeAudit(
+export async function writeAudit(
   db: Db,
   entry: {
     actorId: string | null;
@@ -18,5 +20,6 @@ export function writeAudit(
     after?: Prisma.InputJsonValue;
   },
 ) {
-  return db.auditLog.create({ data: entry });
+  const ip = await currentClientIp();
+  return db.auditLog.create({ data: { ...entry, ip: ip === "unknown" ? null : ip } });
 }
