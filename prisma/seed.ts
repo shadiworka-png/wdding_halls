@@ -3,6 +3,7 @@
  * on the reserved .test domain, and phone numbers in an unassigned test range.
  *
  *   1 admin · 3 hall managers · 8 approved halls in 3 cities · 5 customers
+ *   1 hall application under review (with fictional sample PDF documents)
  *   default Settings (deposit 25%, commission 10%, timeouts, cancellation tiers, SAR)
  *
  * Every seeded password is SEED_PASSWORD (default "Munasaba@123").
@@ -15,6 +16,8 @@ import {
   type Prisma,
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { DEFAULT_SETTINGS } from "../src/server/settings/defaults";
 
 const prisma = new PrismaClient();
@@ -341,6 +344,8 @@ async function main() {
     });
   }
 
+  await seedApplicationUnderReview(managers[2]!.id);
+
   const counts = {
     users: await prisma.user.count(),
     halls: await prisma.hall.count({ where: { status: "APPROVED" } }),
@@ -349,6 +354,87 @@ async function main() {
   console.info(
     `Seed done: ${counts.users} users, ${counts.halls} approved halls, ${counts.settings} settings.`,
   );
+}
+
+/** A tiny one-page PDF that says it is a fictional sample (public repo: no real documents). */
+function samplePdf(title: string): Buffer {
+  const text = `Munasaba demo - ${title} - FICTIONAL SAMPLE`;
+  const stream = `BT /F1 18 Tf 50 750 Td (${text}) Tj ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((o, i) => {
+    offsets.push(body.length);
+    body += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = body.length;
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  body += offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("");
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(body, "latin1");
+}
+
+/** One application waiting in the admin review queue (Phase 2 demo). */
+async function seedApplicationUnderReview(managerId: string) {
+  const slug = "demo-application-under-review";
+  await prisma.hall.deleteMany({ where: { slug, bookings: { none: {} } } });
+  if (await prisma.hall.findUnique({ where: { slug } })) return;
+  const hall = await prisma.hall.create({
+    data: {
+      slug,
+      name: "قاعة النخيل الملكية",
+      managerId,
+      city: "الرياض",
+      area: "النرجس",
+      lat: 24.8402,
+      lng: 46.6731,
+      type: "MIXED",
+      capacityMin: 100,
+      capacityMax: 450,
+      description:
+        "قاعة جديدة بتصميم عصري وإضاءة دافئة، تناسب حفلات الزفاف والخطوبة المتوسطة مع جناح خاص للعروس.",
+      amenities: ["مواقف سيارات", "جناح للعروس", "نظام صوت"],
+      status: "UNDER_REVIEW",
+      submittedAt: new Date(),
+      photos: {
+        create: [0, 1, 2].map((n) => ({
+          url: `https://picsum.photos/seed/munasaba-application-${n + 1}/1200/800`,
+          alt: `قاعة النخيل الملكية - صورة ${n + 1}`,
+          order: n,
+        })),
+      },
+      pricing: {
+        create: [
+          { period: "EVENING", dayType: "WEEKDAY", price: 18000 * SAR },
+          { period: "EVENING", dayType: "WEEKEND", price: 22000 * SAR },
+          { period: "FULL_DAY", dayType: "WEEKEND", price: 30000 * SAR },
+        ],
+      },
+    },
+  });
+  const root = path.resolve(process.env.STORAGE_DIR ?? ".storage");
+  for (const kind of ["COMMERCIAL_REGISTRATION", "LICENCE"] as const) {
+    const fileKey = `private/halls/${hall.id}/documents/sample-${kind.toLowerCase()}.pdf`;
+    const bytes = samplePdf(kind);
+    await mkdir(path.dirname(path.join(root, fileKey)), { recursive: true });
+    await writeFile(path.join(root, fileKey), bytes);
+    await prisma.hallDocument.create({
+      data: {
+        hallId: hall.id,
+        kind,
+        fileKey,
+        fileName: `sample-${kind.toLowerCase()}.pdf`,
+        mimeType: "application/pdf",
+        sizeBytes: bytes.length,
+      },
+    });
+  }
 }
 
 main()
