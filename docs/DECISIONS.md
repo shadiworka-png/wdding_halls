@@ -33,3 +33,6 @@ Status of product and technical decisions for Munasaba. When the owner decides a
 | X-07 | Notification channels v1 | In-app + email first; SMS behind an interface (mock in development) | 2026-12-02 | Assumed in build prompts |
 | X-08 | Sensitive edits after approval | The hall stays `APPROVED` and public with its current values; the edit is stored as `pendingChanges` until the admin approves or rejects it (SPEC 4.1), rather than sending the whole hall back to `UNDER_REVIEW` | 2026-12-03 | Owner |
 | X-09 | Onboarding limits | 3–20 photos per hall, photo ≤ 5 MB, document ≤ 10 MB (PDF, JPEG, PNG, WebP); commercial registration and licence required; cities, areas and facilities are admin-managed lists in `Setting` | 2026-12-03 | Owner (required documents) |
+| X-10 | Nights priced as "weekend" | Thursday and Friday (`weekendDays` setting, admin can change) | 2026-12-03 | Owner |
+| X-11 | Season dates | None by default; the admin adds date ranges in the `seasons` setting (settings UI in Phase 6) | 2026-12-03 | Owner |
+| X-12 | Missing day-type prices | SEASON falls back to WEEKEND then WEEKDAY; WEEKEND falls back to WEEKDAY; a weekday with no price is not offered | 2026-12-03 | Owner |

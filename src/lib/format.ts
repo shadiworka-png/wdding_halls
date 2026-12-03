@@ -28,3 +28,19 @@ export function formatHijri(date: Date, digits: DigitStyle = "latn"): string {
     dateStyle: "long",
   }).format(date);
 }
+
+/**
+ * Formats a calendar day (a UTC-midnight Date, e.g. an event date) without
+ * any time-zone shift, in the Gregorian or Umm al-Qura Hijri calendar.
+ */
+export function formatDay(
+  date: Date,
+  options: Intl.DateTimeFormatOptions,
+  digits: DigitStyle = "latn",
+  calendar: "gregory" | "islamic-umalqura" = "gregory",
+): string {
+  return new Intl.DateTimeFormat(`ar-u-ca-${calendar}-nu-${digits}`, {
+    ...options,
+    timeZone: "UTC",
+  }).format(date);
+}

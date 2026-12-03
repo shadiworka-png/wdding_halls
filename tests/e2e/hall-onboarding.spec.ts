@@ -120,7 +120,7 @@ test("a new hall manager applies with a complete application", async ({ page }) 
   await expect(page.getByRole("link", { name: /^تعديل/ })).toHaveCount(0);
 
   // Not public yet; documents stay private to other users.
-  await page.goto("/halls");
+  await page.goto("/halls?sort=newest");
   await expect(page.getByText(hallName)).toHaveCount(0);
   await signOut(page);
   expect((await page.request.get(docHref!)).status()).toBe(401);
@@ -166,7 +166,7 @@ test("admin requests changes, manager resubmits, admin approves, hall goes publi
   await page.getByRole("button", { name: "اعتماد" }).click();
   await expect(page.getByText("معتمدة").first()).toBeVisible();
 
-  await page.goto("/halls");
+  await page.goto("/halls?sort=newest");
   await expect(page.getByRole("heading", { name: hallName })).toBeVisible();
 });
 
@@ -179,7 +179,7 @@ test("after approval, a name change waits for the admin and the live hall stays 
   await page.getByLabel("اسم القاعة", { exact: true }).fill(`${hallName} الجديدة`);
   await save(page);
   await expect(page.getByText("سيظهر بعد موافقة الإدارة", { exact: false })).toBeVisible();
-  await page.goto("/halls");
+  await page.goto("/halls?sort=newest");
   await expect(page.getByRole("heading", { name: hallName, exact: true })).toBeVisible();
   await signOut(page);
 
@@ -193,6 +193,6 @@ test("after approval, a name change waits for the admin and the live hall stays 
   await page.getByLabel("السبب / الملاحظة للمدير").fill("إيقاف مؤقت للاختبار.");
   await page.getByRole("button", { name: "إيقاف" }).click();
   await expect(page.getByText("موقوفة").first()).toBeVisible();
-  await page.goto("/halls");
+  await page.goto("/halls?sort=newest");
   await expect(page.getByText(`${hallName} الجديدة`)).toHaveCount(0);
 });
