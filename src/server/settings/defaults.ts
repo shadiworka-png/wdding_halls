@@ -25,6 +25,12 @@ export type Settings = {
   otpResendSeconds: number;
   otpMaxPerHour: number;
   cities: CityConfig[];
+  /** Facilities a hall can tick in its application (admin-managed list). */
+  amenities: string[];
+  minHallPhotos: number;
+  maxHallPhotos: number;
+  maxPhotoBytes: number;
+  maxDocumentBytes: number;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -53,6 +59,30 @@ export const DEFAULT_SETTINGS: Settings = {
     { name: "جدة", areas: ["الشاطئ", "الروضة", "أبحر الشمالية"] },
     { name: "الدمام", areas: ["الشاطئ الغربي", "الفيصلية", "المزروعية"] },
   ],
+  amenities: [
+    "مواقف سيارات",
+    "جناح للعروس",
+    "غرفة تجهيز",
+    "كوشة",
+    "إضاءة مسرحية",
+    "نظام صوت",
+    "خدمة ضيافة",
+    "مطبخ تجهيز",
+    "شاشات عرض",
+    "مدخل لذوي الإعاقة",
+    "مصلى",
+    "حديقة خارجية",
+    "مساحة خارجية",
+    "إضاءة حدائق",
+    "خيمة مكيفة",
+    "مجلس خارجي",
+    "إطلالة بحرية",
+    "خدمة صف السيارات",
+  ],
+  minHallPhotos: 3,
+  maxHallPhotos: 20,
+  maxPhotoBytes: 5 * 1024 * 1024,
+  maxDocumentBytes: 10 * 1024 * 1024,
 };
 
 export type SettingKey = keyof Settings;

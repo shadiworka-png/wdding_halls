@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 /** Public hall card data. Only APPROVED halls are ever returned. */
@@ -51,4 +52,93 @@ export function getFeaturedHalls(take = 6) {
 
 export function getApprovedHalls(take = 48) {
   return listApproved({}, take);
+}
+
+// ─── Hall manager ────────────────────────────────────────────────────────
+
+const hallDetailInclude = {
+  photos: { orderBy: [{ order: "asc" as const }, { createdAt: "asc" as const }] },
+  pricing: true,
+  documents: { orderBy: { createdAt: "asc" as const } },
+};
+
+/** A hall with everything the manager edits, or null if it is not this manager's hall. */
+export async function getHallForManager(managerId: string, hallId: string) {
+  const hall = await prisma.hall.findUnique({ where: { id: hallId }, include: hallDetailInclude });
+  return hall && hall.managerId === managerId ? hall : null;
+}
+
+export type ManagerHall = NonNullable<Awaited<ReturnType<typeof getHallForManager>>>;
+
+// ─── Site admin ──────────────────────────────────────────────────────────
+
+export const ADMIN_HALL_FILTERS = [
+  "UNDER_REVIEW",
+  "PENDING_CHANGES",
+  "NEEDS_CHANGES",
+  "APPROVED",
+  "SUSPENDED",
+  "HIDDEN",
+  "REJECTED",
+  "DRAFT",
+  "ALL",
+] as const;
+export type AdminHallFilter = (typeof ADMIN_HALL_FILTERS)[number];
+
+function adminWhere(filter: AdminHallFilter): Prisma.HallWhereInput {
+  if (filter === "ALL") return {};
+  if (filter === "PENDING_CHANGES") return { pendingChanges: { not: Prisma.DbNull } };
+  return { status: filter };
+}
+
+export function listHallsForAdmin(filter: AdminHallFilter) {
+  return prisma.hall.findMany({
+    where: adminWhere(filter),
+    orderBy:
+      filter === "UNDER_REVIEW"
+        ? [{ submittedAt: "asc" }, { createdAt: "asc" }]
+        : [{ updatedAt: "desc" }],
+    take: 200,
+    select: {
+      id: true,
+      name: true,
+      city: true,
+      area: true,
+      status: true,
+      submittedAt: true,
+      updatedAt: true,
+      pendingChanges: true,
+      manager: { select: { name: true } },
+    },
+  });
+}
+
+export async function adminHallCounts() {
+  const [byStatus, pendingChanges] = await Promise.all([
+    prisma.hall.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.hall.count({ where: { pendingChanges: { not: Prisma.DbNull } } }),
+  ]);
+  const counts = Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])) as Partial<
+    Record<string, number>
+  >;
+  return { ...counts, PENDING_CHANGES: pendingChanges } as Partial<Record<AdminHallFilter, number>>;
+}
+
+export async function getHallForAdmin(hallId: string) {
+  const [hall, audit] = await Promise.all([
+    prisma.hall.findUnique({
+      where: { id: hallId },
+      include: {
+        ...hallDetailInclude,
+        manager: { select: { id: true, name: true, email: true, phone: true, status: true } },
+      },
+    }),
+    prisma.auditLog.findMany({
+      where: { entityType: "Hall", entityId: hallId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      include: { actor: { select: { name: true, role: true } } },
+    }),
+  ]);
+  return hall ? { hall, audit } : null;
 }

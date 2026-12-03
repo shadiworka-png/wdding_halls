@@ -203,7 +203,10 @@ model Hall {
   reviewNote     String?
   ratingAvg      Float      @default(0)
   ratingCount    Int        @default(0)
+  /// Sensitive edits to an approved hall awaiting admin re-approval (see src/server/halls/edit-rules.ts).
   pendingChanges Json?
+  submittedAt    DateTime?
+  approvedAt     DateTime?
   iban           String?
   featured       Boolean    @default(false)
   createdAt      DateTime   @default(now())
@@ -226,11 +229,16 @@ model Hall {
   @@index([managerId])
 }
 
+/// Legal documents are PRIVATE: stored under a private storage key and served
+/// only to the hall's manager and admins (never a public URL).
 model HallDocument {
   id           String       @id @default(cuid())
   hallId       String
   kind         DocumentKind
-  fileUrl      String
+  fileKey      String
+  fileName     String       @default("")
+  mimeType     String       @default("")
+  sizeBytes    Int          @default(0)
   verifiedById String?
   verifiedAt   DateTime?
   createdAt    DateTime     @default(now())

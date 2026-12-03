@@ -34,6 +34,17 @@ Phone OTP uses a **mock SMS provider**: the 6-digit code is printed in the termi
 
 Admins exist only through the seed; sign-up offers Customer (phone + OTP or email + password) and Hall owner.
 
+The seed also puts one fictional application ("قاعة النخيل الملكية", by `manager3`) in the admin review queue, with sample PDF documents.
+
+## Try hall onboarding (Phase 2)
+
+1. Sign up as a hall owner (`/sign-up?type=hall`) or sign in as `manager1@munasaba.test`, then **أضف قاعة** on `/hall-dashboard`.
+2. Fill the 7 steps (basics, location, capacity, prices, facilities, photos, documents). Each step saves a draft. Submit from the hall page.
+3. Sign in as `admin@munasaba.test` → `/admin/halls`: open the application, view photos and the private documents, then approve, reject (reason required) or request changes (note required). Approved halls appear on `/halls`.
+4. Back as the manager, edit the hall name or capacity: the change waits under "تعديلات بانتظار الموافقة" while the approved version stays public. Description, photos, prices and facilities go live at once.
+
+Uploaded files go to `.storage/` (git-ignored) through the `StorageProvider` interface: `public/…` photos are served at `/files/…`; `private/…` legal documents only through `/api/hall-documents/:id` to the hall's manager and admins.
+
 ## Scripts
 
 | Command | What it does |
@@ -56,6 +67,11 @@ src/messages/ar.ts   every UI string (i18n-ready)
 src/server/auth/     Auth.js config, requireRole(), OTP service, server actions
 src/server/providers SmsProvider / EmailProvider / PaymentProvider interfaces + mocks
 src/server/settings  Setting defaults (seed values) and getSettings()
+src/lib/halls/       hall status machine, re-approval rule, completeness (pure, unit-tested)
+src/server/halls/    hall service (all onboarding rules), server actions, queries
+src/server/storage   StorageProvider interface + local disk implementation
+src/server/audit     append-only AuditLog writer
+src/server/notifications  notify() stub that records in-app Notification rows
 src/middleware.ts    route protection by role
 ```
 
@@ -65,6 +81,6 @@ The init migration adds, beyond the Prisma schema:
 
 - a partial unique index: one active booking (`AWAITING_PAYMENT`, `AWAITING_HALL_CONFIRMATION`, `CONFIRMED`) per hall + date + period;
 - an exclusion constraint (`btree_gist`) so a `FULL_DAY` booking conflicts with `MORNING` and `EVENING` on the same date;
-- CHECK constraints on amounts and capacity.
+- CHECK constraints on amounts and capacity (a `DRAFT` hall may have 0/0 capacity until that step is saved).
 
 `tests/db/booking-slot-constraint.test.ts` proves them, including concurrent inserts.

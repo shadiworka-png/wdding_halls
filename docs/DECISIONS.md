@@ -17,7 +17,7 @@ Status of product and technical decisions for Munasaba. When the owner decides a
 | D-09 | Hall types | Men / women / mixed / outdoor sections — is this right for the launch market? | Use all four as filter values | Search filters, hall form |
 | D-10 | Other venue types | Chalets, gardens, hotel ballrooms later? | Wedding halls only in v1 | Data model naming |
 | D-11 | Email provider | Resend, SendGrid, Amazon SES, SMTP | **Mock** provider behind `EmailProvider` (logs to console) | Notifications |
-| D-12 | File storage for photos and documents | S3-compatible (AWS S3, Cloudflare R2), local disk in dev | Local disk in dev behind a `StorageProvider` interface | Hall onboarding |
+| D-12 | File storage for photos and documents | S3-compatible (AWS S3, Cloudflare R2), local disk in dev | Local disk (`STORAGE_DIR`, default `.storage/`) behind a `StorageProvider` interface, implemented in Phase 2. Photos compressed in the browser (max edge 1600px, WebP). | Hall onboarding |
 | D-13 | Hosting | Vercel + managed Postgres, a VPS, a local cloud for data residency | Not decided; keep the app Docker-friendly | Phase 9 |
 
 ## Decided
@@ -31,3 +31,5 @@ Status of product and technical decisions for Munasaba. When the owner decides a
 | X-05 | Timeouts | 24h to pay the deposit, 48h for the hall to confirm (admin settings) | 2026-12-02 | Assumed in build prompts |
 | X-06 | Cancellation tiers | Customer: ≥30 days 100%, 15–29 days 50%, <15 days 0%. Hall or platform: 100% (admin settings) | 2026-12-02 | Assumed in build prompts |
 | X-07 | Notification channels v1 | In-app + email first; SMS behind an interface (mock in development) | 2026-12-02 | Assumed in build prompts |
+| X-08 | Sensitive edits after approval | The hall stays `APPROVED` and public with its current values; the edit is stored as `pendingChanges` until the admin approves or rejects it (SPEC 4.1), rather than sending the whole hall back to `UNDER_REVIEW` | 2026-12-03 | Owner |
+| X-09 | Onboarding limits | 3–20 photos per hall, photo ≤ 5 MB, document ≤ 10 MB (PDF, JPEG, PNG, WebP); commercial registration and licence required; cities, areas and facilities are admin-managed lists in `Setting` | 2026-12-03 | Owner (required documents) |
