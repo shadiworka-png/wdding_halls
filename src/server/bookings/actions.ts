@@ -17,7 +17,10 @@ import {
   createBooking,
   rejectBooking,
   startDepositPayment,
+  submitBankReceipt,
 } from "./service";
+import { AdminError } from "@/server/admin/errors";
+import { openDispute } from "@/server/admin/disputes";
 
 /**
  * Server actions for bookings. Each checks the role on the server
@@ -36,7 +39,7 @@ async function run(fn: () => Promise<void>): Promise<BookingActionResult> {
     await fn();
     return { ok: true };
   } catch (e) {
-    if (e instanceof BookingError) {
+    if (e instanceof BookingError || e instanceof AdminError) {
       const fieldErrors = e.fieldErrors
         ? Object.fromEntries(Object.entries(e.fieldErrors).map(([k, v]) => [k, errorKey(v)]))
         : undefined;
@@ -134,5 +137,41 @@ export async function rejectBookingAction(input: unknown): Promise<BookingAction
   return run(async () => {
     await rejectBooking(user, input, settings);
     refreshBookingViews();
+  });
+}
+
+// ─── Bank transfer (C-08) ────────────────────────────────────────────────
+
+export async function uploadBankReceiptAction(
+  bookingId: unknown,
+  form: FormData,
+): Promise<BookingActionResult> {
+  const user = await requireRole(["CUSTOMER"]);
+  const id = idSchema.parse(bookingId);
+  const settings = await getSettings();
+  return run(async () => {
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) throw new BookingError("fileEmpty");
+    if (file.size > settings.maxDocumentBytes) throw new BookingError("fileTooLarge");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    await submitBankReceipt(user, id, { bytes, name: file.name }, settings);
+    const b = await prisma.booking.findUnique({ where: { id }, select: { code: true } });
+    refreshBookingViews(b?.code);
+    revalidatePath("/admin", "layout");
+  });
+}
+
+// ─── Disputes (A-07): opened by the customer or the hall manager ─────────
+
+export async function openDisputeAction(input: unknown): Promise<BookingActionResult> {
+  const user = await requireRole(["CUSTOMER", "HALL_MANAGER"]);
+  return run(async () => {
+    const dispute = await openDispute(user, input);
+    const b = await prisma.booking.findUnique({
+      where: { id: dispute.bookingId },
+      select: { code: true },
+    });
+    refreshBookingViews(b?.code);
+    revalidatePath("/admin", "layout");
   });
 }

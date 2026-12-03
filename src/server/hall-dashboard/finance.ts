@@ -3,6 +3,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { bookingFinance, canRecordBalance, summarizeFinances } from "@/lib/hall-dashboard/finance";
 import { recordBalanceSchema } from "@/lib/validation/hall-dashboard";
+import { payoutAccountSchema } from "@/lib/validation/admin";
+import { maskIban } from "@/lib/admin/iban";
 import { writeAudit } from "@/server/audit";
 import type { Settings } from "@/server/settings/defaults";
 import { DashboardError, requireHallCapability, type Actor } from "./access";
@@ -100,4 +102,47 @@ export async function recordBalancePaid(actor: Actor, input: unknown, now: Date 
       },
     });
   });
+}
+
+/**
+ * The bank account the platform sends this hall's payouts to. Only the
+ * hall's manager sets it (hall data); every change is audited with the old
+ * and new account (masked), and the admin sees it on each payout.
+ */
+export async function setPayoutAccount(actor: Actor, input: unknown) {
+  assertManager(actor);
+  const { hallId, accountName, iban } = parseOrThrow(payoutAccountSchema, input);
+  return prisma.$transaction(async (tx) => {
+    await requireHallCapability(tx, actor, hallId, "viewFinances");
+    const hall = await tx.hall.findUniqueOrThrow({
+      where: { id: hallId },
+      select: { iban: true, payoutAccountName: true },
+    });
+    if (hall.iban === iban && hall.payoutAccountName === accountName) return;
+    await tx.hall.update({ where: { id: hallId }, data: { iban, payoutAccountName: accountName } });
+    await writeAudit(tx, {
+      actorId: actor.id,
+      action: "PAYOUT_ACCOUNT_CHANGED",
+      entityType: "Hall",
+      entityId: hallId,
+      before: { accountName: hall.payoutAccountName, iban: hall.iban ? maskIban(hall.iban) : null },
+      after: { accountName, iban: maskIban(iban) },
+    });
+  });
+}
+
+/** The manager's halls with their payout account (masked). */
+export async function listPayoutAccounts(actor: Actor) {
+  assertManager(actor);
+  const halls = await prisma.hall.findMany({
+    where: { managerId: actor.id },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, iban: true, payoutAccountName: true },
+  });
+  return halls.map((h) => ({
+    id: h.id,
+    name: h.name,
+    accountName: h.payoutAccountName,
+    iban: h.iban,
+  }));
 }
