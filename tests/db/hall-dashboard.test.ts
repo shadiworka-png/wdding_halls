@@ -285,7 +285,11 @@ describe("staff (H-14)", () => {
     });
     expect(u).toMatchObject({ role: "HALL_STAFF", phone, passwordHash: null });
     expect(u.staffOf).toHaveLength(1);
-    expect(await prisma.notification.count({ where: { userId, type: "STAFF_INVITED" } })).toBe(1);
+    expect(
+      await prisma.notification.count({
+        where: { channel: "IN_APP", userId, type: "STAFF_INVITED" },
+      }),
+    ).toBe(1);
     const people = await listStaff(manager);
     expect(people.find((p) => p.user.id === userId)?.links[0]?.hall.id).toBe(hallId);
     expect((await listStaff(otherManager)).some((p) => p.user.id === userId)).toBe(false);

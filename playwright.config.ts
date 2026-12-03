@@ -29,6 +29,9 @@ export default defineConfig({
     port: PORT,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { MOCK_SMS_OUTBOX: "test-results/sms-outbox.jsonl" },
+    env: {
+      MOCK_SMS_OUTBOX: "test-results/sms-outbox.jsonl",
+      MOCK_EMAIL_OUTBOX: "test-results/email-outbox.jsonl",
+    },
   },
 });

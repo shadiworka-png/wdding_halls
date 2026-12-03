@@ -182,11 +182,18 @@ describe("hall application and approval", () => {
     expect(await statusOf(hallId)).toBe("UNDER_REVIEW");
     expect(
       await prisma.notification.count({
-        where: { userId: admin.id, type: "HALL_SUBMITTED", payload: { equals: { hallId } } },
+        where: {
+          channel: "IN_APP",
+          userId: admin.id,
+          type: "HALL_SUBMITTED",
+          payload: { equals: { hallId } },
+        },
       }),
     ).toBe(1);
     expect(
-      await prisma.notification.count({ where: { userId: manager.id, type: "HALL_SUBMITTED" } }),
+      await prisma.notification.count({
+        where: { channel: "IN_APP", userId: manager.id, type: "HALL_SUBMITTED" },
+      }),
     ).toBeGreaterThan(0);
     expect(
       await prisma.auditLog.count({ where: { entityId: hallId, action: "HALL_SUBMITTED" } }),
@@ -212,7 +219,7 @@ describe("hall application and approval", () => {
     expect(hall.reviewNote).toBe("أضف صورة أوضح للمدخل.");
     expect(
       await prisma.notification.count({
-        where: { userId: manager.id, type: "HALL_REQUEST_CHANGES" },
+        where: { channel: "IN_APP", userId: manager.id, type: "HALL_REQUEST_CHANGES" },
       }),
     ).toBe(1);
 
@@ -242,7 +249,9 @@ describe("hall application and approval", () => {
     expect(hall.documents.every((d) => d.verifiedById === admin.id)).toBe(true);
     expect(await isPublic(hallId)).toBe(true);
     expect(
-      await prisma.notification.count({ where: { userId: manager.id, type: "HALL_APPROVE" } }),
+      await prisma.notification.count({
+        where: { channel: "IN_APP", userId: manager.id, type: "HALL_APPROVE" },
+      }),
     ).toBe(1);
   });
 
@@ -337,7 +346,7 @@ describe("hall application and approval", () => {
       expect(await isPublic(hallId)).toBe(true);
       expect(
         await prisma.notification.count({
-          where: { userId: admin.id, type: "HALL_CHANGES_SUBMITTED" },
+          where: { channel: "IN_APP", userId: admin.id, type: "HALL_CHANGES_SUBMITTED" },
         }),
       ).toBeGreaterThan(0);
     });
@@ -445,7 +454,9 @@ describe("rejection", () => {
     );
     await expectCode(submitHall(manager, id, settings), "invalidTransition");
     expect(
-      await prisma.notification.count({ where: { userId: manager.id, type: "HALL_REJECT" } }),
+      await prisma.notification.count({
+        where: { channel: "IN_APP", userId: manager.id, type: "HALL_REJECT" },
+      }),
     ).toBe(1);
   });
 });

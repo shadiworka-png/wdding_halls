@@ -287,7 +287,7 @@ describe("bank-transfer deposits (C-08, A-03)", () => {
       "FAILED",
     );
     const note = await prisma.notification.findFirst({
-      where: { userId: customer.id, type: "BANK_RECEIPT_REJECTED" },
+      where: { channel: "IN_APP", userId: customer.id, type: "BANK_RECEIPT_REJECTED" },
     });
     expect(note?.body).toContain("المبلغ لم يصل الحساب");
     await runBookingTimeouts(settings, new Date(Date.now() + 2 * HOUR), { bookingId: b.id });
@@ -374,7 +374,7 @@ describe("payouts (A-04)", () => {
     });
     expect(audit?.actorId).toBe(admin.id);
     const note = await prisma.notification.findFirst({
-      where: { userId: manager.id, type: "PAYOUT_RELEASED" },
+      where: { channel: "IN_APP", userId: manager.id, type: "PAYOUT_RELEASED" },
     });
     expect(note).not.toBeNull();
   });
@@ -641,7 +641,7 @@ describe("settings (A-06), content (A-09) and payout accounts", () => {
     expect((await listPayoutAccountRequests(admin)).map((h) => h.id)).toContain(hallId);
     const admins = await prisma.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" } });
     const note = await prisma.notification.findFirst({
-      where: { userId: admins[0]!.id, type: "PAYOUT_ACCOUNT_REQUESTED" },
+      where: { channel: "IN_APP", userId: admins[0]!.id, type: "PAYOUT_ACCOUNT_REQUESTED" },
       orderBy: { createdAt: "desc" },
     });
     expect(note).toBeTruthy();
