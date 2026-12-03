@@ -19,6 +19,10 @@ Status of product and technical decisions for Munasaba. When the owner decides a
 | D-11 | Email provider | Resend, SendGrid, Amazon SES, SMTP | **Mock** provider behind `EmailProvider` (logs to console) | Notifications |
 | D-12 | File storage for photos and documents | S3-compatible (AWS S3, Cloudflare R2), local disk in dev | Local disk (`STORAGE_DIR`, default `.storage/`) behind a `StorageProvider` interface, implemented in Phase 2. Photos compressed in the browser (max edge 1600px, WebP). | Hall onboarding |
 | D-13 | Hosting | Vercel + managed Postgres, a VPS, a local cloud for data residency | Not decided; keep the app Docker-friendly | Phase 9 |
+| D-14 | Package price | Added on top of the hall price vs replaces it (package includes the hall) | **Added on top**: total = hall price for the period + package + services. The summary itemises each line | Booking total, deposit |
+| D-15 | Bank-transfer deposits (C-08) | Offer in v1 vs gateway only | **Gateway only in Phase 4**; receipt upload + admin verification lands with the admin finance screens (Phase 6) | Payment options |
+| D-16 | Unpaid holds per customer | Unlimited vs a cap | Cap of **3** open requests awaiting payment (`maxUnpaidHoldsPerCustomer`), so one account cannot block many dates | Abuse protection |
+| D-17 | Earliest bookable date | Today vs a minimum lead time | **Today** onwards (up to `calendarMonthsAhead`); the 48h confirmation window may run past a very near event date | Booking form |
 
 ## Decided
 

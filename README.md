@@ -45,6 +45,17 @@ The seed also puts one fictional application ("قاعة النخيل الملك�
 
 Uploaded files go to `.storage/` (git-ignored) through the `StorageProvider` interface: `public/…` photos are served at `/files/…`; `private/…` legal documents only through `/api/hall-documents/:id` to the hall's manager and admins.
 
+## Try booking and the deposit (Phase 4)
+
+1. Sign in as `customer1@munasaba.test`, open any hall, pick a day on the calendar and press **احجز** next to a free period (or open `/account/book/<hall-slug>`).
+2. Enter guests, an optional package and services; the summary shows total, deposit (25%) and balance. **أرسل الطلب** holds the slot as _قيد الانتظار_ for 24h.
+3. On the booking page press **ادفع العربون**. The **mock gateway** (`/account/mock-checkout/…`) lets you simulate success or failure; no card data is ever entered.
+4. Sign in as the hall's manager (`manager1@munasaba.test` for قاعة اللؤلؤة / قصر الياسمين) → **الحجوزات** (`/hall-dashboard/bookings`): confirm, or reject with a reason (full refund, the customer is shown similar free halls). The customer's phone appears only after confirmation.
+5. As the customer, **إلغاء الحجز** shows the refund before you confirm (≥30 days 100%, 15–29 days 50%, <15 days 0%; before the hall confirms 100%). The hall can cancel a confirmed booking (100% refund).
+6. As `admin@munasaba.test`, `/admin/transactions` lists every deposit and refund with its booking.
+
+Timeouts (24h to pay, 48h for the hall to confirm, completion after the event) run in `runBookingTimeouts()`: on demand whenever a booking, hall calendar or hall bookings list is opened, and from a scheduled job that should call `POST /api/cron/bookings` with `Authorization: Bearer $CRON_SECRET` every few minutes. Real gateways report results to `POST /api/payments/webhook` (signature checked by the provider). All rules live in `src/server/bookings/service.ts`; percentages, timeouts and refund tiers come from `Setting`.
+
 ## Scripts
 
 | Command | What it does |
@@ -69,6 +80,8 @@ src/server/providers SmsProvider / EmailProvider / PaymentProvider interfaces + 
 src/server/settings  Setting defaults (seed values) and getSettings()
 src/lib/halls/       hall status machine, re-approval rule, completeness (pure, unit-tested)
 src/server/halls/    hall service (all onboarding rules), server actions, queries
+src/lib/bookings/    booking state machine, deposit/refund/commission maths (pure, unit-tested)
+src/server/bookings/ booking service (request, pay, confirm/reject, cancel, timeouts), actions, queries
 src/server/storage   StorageProvider interface + local disk implementation
 src/server/audit     append-only AuditLog writer
 src/server/notifications  notify() stub that records in-app Notification rows
