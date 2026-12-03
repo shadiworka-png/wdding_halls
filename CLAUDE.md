@@ -74,7 +74,7 @@ All percentages, timeouts and refund tiers live in the `Setting` table, not in c
 Tick a phase only when its code is merged, tested and summarized.
 
 - [x] Phase 0 — Project context and spec (this file, `docs/SPEC.md`, `docs/DECISIONS.md`)
-- [ ] Phase 1 — Foundation & auth
+- [x] Phase 1 — Foundation & auth
 - [ ] Phase 2 — Hall onboarding & approval
 - [ ] Phase 3 — Hall pages, search & calendar
 - [ ] Phase 4 — Booking & deposit

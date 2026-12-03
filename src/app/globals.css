@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+/*
+ * Munasaba design tokens. One primary accent (deep rose / burgundy), warm
+ * neutrals, and status colours that always pair with a text label.
+ * All foreground/background pairs below meet WCAG 2.1 AA (4.5:1) for text.
+ */
+@theme {
+  --font-sans: var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: #fcfaf8;
+  --color-surface: #ffffff;
+  --color-foreground: #1f1a1c;
+  --color-muted: #f4efeb;
+  --color-muted-foreground: #625a5e;
+  --color-border: #e6ded8;
+  --color-input: #d9cfc8;
+  --color-ring: #7b2d4f;
+
+  --color-primary: #7b2d4f;
+  --color-primary-hover: #66223f;
+  --color-primary-foreground: #ffffff;
+  --color-primary-soft: #f6e9ee;
+
+  /* Decorative only (borders, ornaments); never used for text on light backgrounds. */
+  --color-gold: #b08d57;
+
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-success: #17663a;
+  --color-success-soft: #e7f4ec;
+
+  /* Slot states: AVAILABLE / PENDING / BOOKED / CLOSED */
+  --color-status-available: #17663a;
+  --color-status-available-soft: #e7f4ec;
+  --color-status-pending: #8a4b00;
+  --color-status-pending-soft: #fdf1dc;
+  --color-status-booked: #a3242f;
+  --color-status-booked-soft: #fbe9ea;
+  --color-status-closed: #4f4a47;
+  --color-status-closed-soft: #ecebea;
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+
+  --shadow-card: 0 1px 2px rgb(31 26 28 / 0.04), 0 8px 24px -12px rgb(31 26 28 / 0.12);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    line-height: 1.7;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background-color: var(--color-primary-soft);
+  }
+}

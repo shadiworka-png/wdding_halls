@@ -1,0 +1,513 @@
+// Munasaba data model. Source: docs/SPEC.md §7.
+// Money is always Int in minor units (halalas). IDs are cuid.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────
+
+enum Role {
+  CUSTOMER
+  HALL_MANAGER
+  HALL_STAFF
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum HallType {
+  MEN
+  WOMEN
+  MIXED
+  OUTDOOR
+}
+
+enum HallStatus {
+  DRAFT
+  UNDER_REVIEW
+  NEEDS_CHANGES
+  APPROVED
+  REJECTED
+  SUSPENDED
+  HIDDEN
+}
+
+enum DocumentKind {
+  COMMERCIAL_REGISTRATION
+  LICENCE
+  OTHER
+}
+
+enum PhotoStatus {
+  VISIBLE
+  HIDDEN
+}
+
+enum Period {
+  MORNING
+  EVENING
+  FULL_DAY
+}
+
+enum DayType {
+  WEEKDAY
+  WEEKEND
+  SEASON
+}
+
+enum ServicePriceType {
+  FLAT
+  PER_GUEST
+}
+
+enum SlotState {
+  AVAILABLE
+  PENDING
+  BOOKED
+  CLOSED
+}
+
+enum BookingStatus {
+  AWAITING_PAYMENT
+  AWAITING_HALL_CONFIRMATION
+  CONFIRMED
+  COMPLETED
+  EXPIRED
+  REJECTED
+  CANCELLED
+}
+
+enum CancelledBy {
+  CUSTOMER
+  HALL
+  PLATFORM
+}
+
+enum TransactionType {
+  DEPOSIT
+  REFUND
+  PAYOUT
+  COMMISSION
+}
+
+enum TransactionMethod {
+  GATEWAY
+  BANK_TRANSFER
+  CASH_AT_HALL
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum ReviewStatus {
+  VISIBLE
+  HIDDEN
+  FLAGGED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  SMS
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED
+}
+
+// ─── Users ────────────────────────────────────────────────────────────────
+
+model User {
+  id                String     @id @default(cuid())
+  name              String
+  phone             String?    @unique
+  email             String?    @unique
+  passwordHash      String?
+  role              Role       @default(CUSTOMER)
+  status            UserStatus @default(ACTIVE)
+  phoneVerifiedAt   DateTime?
+  notificationPrefs Json       @default("{}")
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  managedHalls   Hall[]         @relation("HallManager")
+  staffOf        HallStaff[]
+  bookings       Booking[]      @relation("BookingCustomer")
+  reviews        Review[]
+  favourites     Favourite[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]     @relation("AuditActor")
+  verifiedDocs   HallDocument[] @relation("DocVerifier")
+  transactions   Transaction[]  @relation("TransactionCreator")
+  disputesOpened Dispute[]
+}
+
+model HallStaff {
+  id            String   @id @default(cuid())
+  hallId        String
+  userId        String
+  canBlockDates Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  hall Hall @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([hallId, userId])
+}
+
+model OtpCode {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([phone, createdAt])
+}
+
+// ─── Halls ────────────────────────────────────────────────────────────────
+
+model Hall {
+  id             String     @id @default(cuid())
+  managerId      String
+  name           String
+  slug           String     @unique
+  city           String
+  area           String
+  lat            Float?
+  lng            Float?
+  capacityMin    Int
+  capacityMax    Int
+  type           HallType
+  description    String
+  policies       String     @default("")
+  amenities      String[]   @default([])
+  status         HallStatus @default(DRAFT)
+  reviewNote     String?
+  ratingAvg      Float      @default(0)
+  ratingCount    Int        @default(0)
+  pendingChanges Json?
+  iban           String?
+  featured       Boolean    @default(false)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  manager      User           @relation("HallManager", fields: [managerId], references: [id])
+  staff        HallStaff[]
+  documents    HallDocument[]
+  photos       HallPhoto[]
+  pricing      Pricing[]
+  packages     Package[]
+  services     Service[]
+  slots        CalendarSlot[]
+  bookings     Booking[]
+  transactions Transaction[]
+  reviews      Review[]
+  favourites   Favourite[]
+
+  @@index([status, city, area])
+  @@index([managerId])
+}
+
+model HallDocument {
+  id           String       @id @default(cuid())
+  hallId       String
+  kind         DocumentKind
+  fileUrl      String
+  verifiedById String?
+  verifiedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  hall       Hall  @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  verifiedBy User? @relation("DocVerifier", fields: [verifiedById], references: [id])
+
+  @@index([hallId])
+}
+
+model HallPhoto {
+  id        String      @id @default(cuid())
+  hallId    String
+  url       String
+  alt       String      @default("")
+  order     Int         @default(0)
+  status    PhotoStatus @default(VISIBLE)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  hall Hall @relation(fields: [hallId], references: [id], onDelete: Cascade)
+
+  @@index([hallId, order])
+}
+
+model Pricing {
+  id        String   @id @default(cuid())
+  hallId    String
+  period    Period
+  dayType   DayType
+  price     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  hall Hall @relation(fields: [hallId], references: [id], onDelete: Cascade)
+
+  @@unique([hallId, period, dayType])
+}
+
+model Package {
+  id            String   @id @default(cuid())
+  hallId        String
+  name          String
+  description   String   @default("")
+  price         Int
+  maxGuests     Int?
+  includedItems String[] @default([])
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  hall     Hall      @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([hallId])
+}
+
+model Service {
+  id        String           @id @default(cuid())
+  hallId    String
+  name      String
+  priceType ServicePriceType @default(FLAT)
+  price     Int
+  active    Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  hall            Hall             @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  bookingServices BookingService[]
+
+  @@index([hallId])
+}
+
+/// One row per hall + date + period that is not plainly AVAILABLE. Missing row = available.
+model CalendarSlot {
+  id        String    @id @default(cuid())
+  hallId    String
+  date      DateTime  @db.Date
+  period    Period
+  state     SlotState @default(AVAILABLE)
+  bookingId String?
+  reason    String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  hall    Hall     @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  booking Booking? @relation(fields: [bookingId], references: [id])
+
+  @@unique([hallId, date, period])
+  @@index([hallId, date])
+}
+
+// ─── Bookings & money ─────────────────────────────────────────────────────
+
+/// Active (AWAITING_PAYMENT, AWAITING_HALL_CONFIRMATION, CONFIRMED) bookings are
+/// guarded in SQL (see the init migration): a partial unique index on
+/// (hallId, date, period) and an exclusion constraint so FULL_DAY conflicts
+/// with MORNING / EVENING on the same date.
+model Booking {
+  id                String        @id @default(cuid())
+  code              String        @unique
+  customerId        String
+  hallId            String
+  date              DateTime      @db.Date
+  period            Period
+  guests            Int
+  packageId         String?
+  hallPrice         Int
+  packagePrice      Int           @default(0)
+  servicesTotal     Int           @default(0)
+  total             Int
+  depositPercent    Float
+  commissionPercent Float
+  depositAmount     Int
+  balanceAmount     Int
+  currency          String
+  balancePaidAt     DateTime?
+  status            BookingStatus @default(AWAITING_PAYMENT)
+  expiresAt         DateTime?
+  paidAt            DateTime?
+  confirmDeadline   DateTime?
+  confirmedAt       DateTime?
+  rejectionReason   String?
+  cancelledBy       CancelledBy?
+  cancelledAt       DateTime?
+  refundAmount      Int?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  customer     User             @relation("BookingCustomer", fields: [customerId], references: [id])
+  hall         Hall             @relation(fields: [hallId], references: [id])
+  package      Package?         @relation(fields: [packageId], references: [id])
+  services     BookingService[]
+  transactions Transaction[]
+  review       Review?
+  slots        CalendarSlot[]
+  disputes     Dispute[]
+
+  @@index([hallId, date])
+  @@index([customerId])
+  @@index([status, expiresAt])
+  @@index([status, confirmDeadline])
+}
+
+model BookingService {
+  id        String   @id @default(cuid())
+  bookingId String
+  serviceId String
+  quantity  Int      @default(1)
+  unitPrice Int
+  lineTotal Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id])
+
+  @@index([bookingId])
+}
+
+/// Never updated except `status`. Every money movement is one row.
+model Transaction {
+  id          String            @id @default(cuid())
+  bookingId   String?
+  hallId      String?
+  type        TransactionType
+  amount      Int
+  currency    String
+  method      TransactionMethod
+  status      TransactionStatus @default(PENDING)
+  gatewayRef  String?
+  receiptUrl  String?
+  createdById String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  booking   Booking? @relation(fields: [bookingId], references: [id])
+  hall      Hall?    @relation(fields: [hallId], references: [id])
+  createdBy User?    @relation("TransactionCreator", fields: [createdById], references: [id])
+
+  @@index([bookingId])
+  @@index([hallId, createdAt])
+  @@index([type, status])
+}
+
+// ─── Engagement ───────────────────────────────────────────────────────────
+
+model Review {
+  id            String       @id @default(cuid())
+  bookingId     String       @unique
+  hallId        String
+  customerId    String
+  rating        Int
+  subRatings    Json         @default("{}")
+  comment       String       @default("")
+  photos        String[]     @default([])
+  hallReply     String?
+  hallRepliedAt DateTime?
+  status        ReviewStatus @default(VISIBLE)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  booking  Booking @relation(fields: [bookingId], references: [id])
+  hall     Hall    @relation(fields: [hallId], references: [id])
+  customer User    @relation(fields: [customerId], references: [id])
+
+  @@index([hallId, status])
+}
+
+model Favourite {
+  userId    String
+  hallId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hall Hall @relation(fields: [hallId], references: [id], onDelete: Cascade)
+
+  @@id([userId, hallId])
+}
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  type      String
+  channel   NotificationChannel @default(IN_APP)
+  title     String
+  body      String
+  payload   Json                @default("{}")
+  sentAt    DateTime?
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model Dispute {
+  id         String        @id @default(cuid())
+  bookingId  String
+  openedById String
+  reason     String
+  status     DisputeStatus @default(OPEN)
+  resolution String?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  booking  Booking @relation(fields: [bookingId], references: [id])
+  openedBy User    @relation(fields: [openedById], references: [id])
+
+  @@index([status])
+}
+
+// ─── Platform ─────────────────────────────────────────────────────────────
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+/// Append-only. No update or delete anywhere in code (DB trigger in Phase 9).
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  before     Json?
+  after      Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+}
