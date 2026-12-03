@@ -1,5 +1,5 @@
 import "server-only";
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { Prisma, type Booking, type Role, type UserStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -19,6 +19,8 @@ import { bookingRequestSchema, rejectBookingSchema } from "@/lib/validation/book
 import { writeAudit } from "@/server/audit";
 import { activeAdminIds, notify } from "@/server/notifications/notify";
 import { getPaymentProvider } from "@/server/providers/payment";
+import { getStorage } from "@/server/storage";
+import { checkUpload } from "@/lib/files";
 import type { Settings } from "@/server/settings/defaults";
 
 /**
@@ -51,7 +53,12 @@ export type BookingErrorCode =
   | "confirmDeadlinePassed"
   | "invalidBookingTransition"
   | "notCancellable"
-  | "eventPassed";
+  | "eventPassed"
+  | "receiptPending"
+  | "bankTransferDisabled"
+  | "fileEmpty"
+  | "fileTooLarge"
+  | "fileType";
 
 export class BookingError extends Error {
   constructor(
@@ -63,8 +70,8 @@ export class BookingError extends Error {
   }
 }
 
-type Tx = Prisma.TransactionClient;
-type BookingSettings = Pick<
+export type Tx = Prisma.TransactionClient;
+export type BookingSettings = Pick<
   Settings,
   | "depositPercent"
   | "commissionPercent"
@@ -82,6 +89,13 @@ type BookingSettings = Pick<
 >;
 
 const HOUR = 3_600_000;
+
+/** A bank-transfer deposit whose receipt waits for admin review (C-08). */
+export const PENDING_BANK_DEPOSIT = {
+  type: "DEPOSIT",
+  method: "BANK_TRANSFER",
+  status: "PENDING",
+} as const satisfies Prisma.TransactionWhereInput;
 
 function parseOrThrow<S extends z.ZodTypeAny>(schema: S, input: unknown): z.output<S> {
   const parsed = schema.safeParse(input);
@@ -106,7 +120,7 @@ function transition(status: BookingStatusValue, event: BookingEvent): BookingSta
 }
 
 /** Row-locks a booking for the rest of the transaction and returns it fresh. */
-async function lockBooking(tx: Tx, bookingId: string) {
+export async function lockBooking(tx: Tx, bookingId: string) {
   await tx.$queryRaw`SELECT id FROM "Booking" WHERE id = ${bookingId} FOR UPDATE`;
   const booking = await tx.booking.findUnique({
     where: { id: bookingId },
@@ -163,11 +177,15 @@ const bookingPath = (code: string) => `/account/bookings/${code}`;
 // ─── Refunds ──────────────────────────────────────────────────────────────
 
 /**
- * Refunds `amount` of the booking's deposit through the gateway and records a
- * REFUND transaction. Runs inside the caller's DB transaction: if the gateway
- * refuses, the whole state change rolls back and can be retried.
+ * Refunds `amount` of the booking's deposit and records a REFUND transaction.
+ * Runs inside the caller's DB transaction.
+ *  - Gateway deposit: refunded through the gateway at once (SUCCEEDED); if
+ *    the gateway refuses, the whole state change rolls back and can be retried.
+ *  - Bank-transfer deposit: there is no gateway to send it back, so the
+ *    refund is recorded as PENDING; the admin sends it by bank transfer and
+ *    marks it sent (Phase 6, /admin/refunds).
  */
-async function refundDeposit(
+export async function refundDeposit(
   tx: Tx,
   booking: Pick<Booking, "id" | "hallId" | "currency">,
   amount: number,
@@ -179,11 +197,27 @@ async function refundDeposit(
     where: { bookingId: booking.id, type: "DEPOSIT", status: "SUCCEEDED" },
     orderBy: { createdAt: "asc" },
   });
-  if (!deposit?.gatewayRef) return null;
-  const { refundId } = await getPaymentProvider().refund({
-    paymentId: deposit.gatewayRef,
-    amount,
-  });
+  if (!deposit) return null;
+  return issueRefundFor(tx, booking, deposit, amount, actorId, { reason });
+}
+
+/** Sends (gateway) or queues (bank transfer) a refund against one specific deposit. */
+async function issueRefundFor(
+  tx: Tx,
+  booking: Pick<Booking, "id" | "hallId" | "currency">,
+  deposit: {
+    id: string;
+    method: "GATEWAY" | "BANK_TRANSFER" | "CASH_AT_HALL";
+    gatewayRef: string | null;
+  },
+  amount: number,
+  actorId: string | null,
+  audit: Record<string, string>,
+) {
+  const viaGateway = deposit.method === "GATEWAY" && !!deposit.gatewayRef;
+  const gatewayRef = viaGateway
+    ? (await getPaymentProvider().refund({ paymentId: deposit.gatewayRef!, amount })).refundId
+    : null;
   const refund = await tx.transaction.create({
     data: {
       bookingId: booking.id,
@@ -191,19 +225,29 @@ async function refundDeposit(
       type: "REFUND",
       amount,
       currency: booking.currency,
-      method: deposit.method,
-      status: "SUCCEEDED",
-      gatewayRef: refundId,
+      method: viaGateway ? "GATEWAY" : "BANK_TRANSFER",
+      status: viaGateway ? "SUCCEEDED" : "PENDING",
+      gatewayRef,
       createdById: actorId,
     },
   });
   await writeAudit(tx, {
     actorId,
-    action: "REFUND_ISSUED",
+    action: viaGateway ? "REFUND_ISSUED" : "REFUND_QUEUED",
     entityType: "Booking",
     entityId: booking.id,
-    after: { transactionId: refund.id, amount, reason },
+    after: { transactionId: refund.id, depositId: deposit.id, amount, ...audit },
   });
+  if (!viaGateway)
+    await notify(tx, {
+      userIds: await activeAdminIds(tx),
+      type: "REFUND_TO_SEND",
+      title: t.notifications.refundToSendTitle,
+      body: fmt(t.notifications.refundToSendBody, {
+        amount: formatMoney(amount, booking.currency),
+      }),
+      payload: { bookingId: booking.id, href: "/admin/refunds" },
+    });
   return refund;
 }
 
@@ -403,6 +447,7 @@ export async function startDepositPayment(
   if (booking.status === "EXPIRED") throw new BookingError("bookingExpired");
   if (booking.status !== "AWAITING_PAYMENT") throw new BookingError("invalidBookingTransition");
   if (booking.hall.status !== "APPROVED") throw new BookingError("hallNotBookable");
+  if (await hasPendingBankDeposit(prisma, booking.id)) throw new BookingError("receiptPending");
 
   const payment = await getPaymentProvider().createPayment({
     bookingId: booking.id,
@@ -425,6 +470,91 @@ export async function startDepositPayment(
     },
   });
   return payment;
+}
+
+/**
+ * C-08: the customer paid the deposit by bank transfer to the platform's
+ * account and uploads the receipt (image or PDF, checked by content). The
+ * receipt is a PENDING BANK_TRANSFER deposit; the hold is frozen (no expiry)
+ * until the admin verifies or rejects it (A-03). One receipt at a time.
+ */
+export async function submitBankReceipt(
+  actor: Actor,
+  bookingId: string,
+  file: { bytes: Uint8Array; name: string },
+  settings: BookingSettings & Pick<Settings, "bankTransfer" | "maxDocumentBytes">,
+  now: Date = new Date(),
+) {
+  assertActive(actor);
+  if (actor.role !== "CUSTOMER") throw new BookingError("forbidden");
+  if (!settings.bankTransfer.enabled) throw new BookingError("bankTransferDisabled");
+  await runBookingTimeouts(settings, now, { bookingId });
+  const check = checkUpload(file.bytes, "document", settings.maxDocumentBytes);
+  if (!check.ok) throw new BookingError(check.error);
+
+  const owner = await prisma.booking.findUnique({
+    where: { id: bookingId },
+    select: { customerId: true },
+  });
+  if (!owner || owner.customerId !== actor.id) throw new BookingError("notFound");
+
+  const key = `private/receipts/${bookingId}/${randomUUID()}.${check.type.ext}`;
+  const storage = getStorage();
+  await storage.put(key, file.bytes, check.type.mime);
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const booking = await lockBooking(tx, bookingId);
+      if (booking.status === "EXPIRED") throw new BookingError("bookingExpired");
+      if (booking.status !== "AWAITING_PAYMENT") throw new BookingError("invalidBookingTransition");
+      if (booking.expiresAt && booking.expiresAt <= now) throw new BookingError("bookingExpired");
+      if (booking.hall.status !== "APPROVED") throw new BookingError("hallNotBookable");
+      if (await hasPendingBankDeposit(tx, booking.id)) throw new BookingError("receiptPending");
+
+      const deposit = await tx.transaction.create({
+        data: {
+          bookingId: booking.id,
+          hallId: booking.hallId,
+          type: "DEPOSIT",
+          amount: booking.depositAmount,
+          currency: booking.currency,
+          method: "BANK_TRANSFER",
+          status: "PENDING",
+          receiptUrl: key,
+          createdById: actor.id,
+        },
+      });
+      await writeAudit(tx, {
+        actorId: actor.id,
+        action: "BANK_RECEIPT_SUBMITTED",
+        entityType: "Booking",
+        entityId: booking.id,
+        after: {
+          transactionId: deposit.id,
+          amount: deposit.amount,
+          fileName: file.name.slice(0, 200),
+        },
+      });
+      await notify(tx, {
+        userIds: await activeAdminIds(tx),
+        type: "BANK_RECEIPT_SUBMITTED",
+        title: t.notifications.receiptSubmittedTitle,
+        body: fmt(t.notifications.receiptSubmittedBody, {
+          ...describeBooking(booking, settings),
+          amount: formatMoney(deposit.amount, deposit.currency, settings.digits),
+        }),
+        payload: { bookingId: booking.id, href: "/admin/payments" },
+      });
+      return deposit;
+    });
+  } catch (e) {
+    await storage.delete(key).catch(() => undefined);
+    if (
+      isSlotConflict(e) ||
+      (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")
+    )
+      throw new BookingError("receiptPending");
+    throw e;
+  }
 }
 
 export type PaymentOutcome =
@@ -464,113 +594,129 @@ export async function completeDepositPayment(
     }
 
     await tx.transaction.update({ where: { id: deposit.id }, data: { status: "SUCCEEDED" } });
-    await writeAudit(tx, {
-      actorId: null,
-      action: "DEPOSIT_RECEIVED",
-      entityType: "Booking",
-      entityId: booking.id,
-      after: { transactionId: deposit.id, amount: deposit.amount, gatewayRef: paymentId },
-    });
-    const vars = describeBooking(booking, settings);
-    const money = formatMoney(deposit.amount, deposit.currency, settings.digits);
+    const outcome = await applySucceededDeposit(tx, booking, deposit, null, settings, now);
+    return { outcome, bookingCode: booking.code };
+  });
+}
 
-    const holdsSlot =
-      booking.status === "AWAITING_PAYMENT" &&
-      (!booking.expiresAt || booking.expiresAt > now) &&
-      booking.hall.status === "APPROVED";
+/**
+ * The deposit has arrived (gateway success, or a bank receipt the admin
+ * verified): re-checks that the booking still holds its slot, then moves it
+ * to AWAITING_HALL_CONFIRMATION. If it no longer holds the slot (expired,
+ * cancelled, hall suspended, paid twice), the money is refunded instead.
+ * The caller has locked the booking and marked the deposit SUCCEEDED.
+ */
+export async function applySucceededDeposit(
+  tx: Tx,
+  booking: Awaited<ReturnType<typeof lockBooking>>,
+  deposit: {
+    id: string;
+    amount: number;
+    currency: string;
+    method: "GATEWAY" | "BANK_TRANSFER" | "CASH_AT_HALL";
+    gatewayRef: string | null;
+  },
+  actorId: string | null,
+  settings: BookingSettings,
+  now: Date,
+): Promise<"paid" | "refundedLate"> {
+  await writeAudit(tx, {
+    actorId,
+    action: "DEPOSIT_RECEIVED",
+    entityType: "Booking",
+    entityId: booking.id,
+    after: {
+      transactionId: deposit.id,
+      amount: deposit.amount,
+      method: deposit.method,
+      gatewayRef: deposit.gatewayRef,
+    },
+  });
+  const vars = describeBooking(booking, settings);
+  const money = formatMoney(deposit.amount, deposit.currency, settings.digits);
 
-    if (!holdsSlot) {
-      // Paid too late (or twice): give the money back.
-      if (booking.status === "AWAITING_PAYMENT") {
-        await tx.booking.update({
-          where: { id: booking.id },
-          data: { status: transition(booking.status, "PAYMENT_TIMEOUT") },
-        });
-        await freeSlot(tx, booking.id);
-      }
-      await refundLatePayment(tx, booking, deposit.id, deposit.amount, paymentId);
-      await notify(tx, {
-        userIds: [booking.customerId],
-        type: "PAYMENT_REFUNDED_LATE",
-        title: t.notifications.lateRefundTitle,
-        body: fmt(t.notifications.lateRefundBody, { ...vars, amount: money }),
-        payload: { bookingId: booking.id, href: bookingPath(booking.code) },
+  // A bank receipt is only accepted before the hold runs out, and the hold
+  // is frozen while the admin reviews it, so its deadline is not re-checked.
+  const holdsSlot =
+    booking.status === "AWAITING_PAYMENT" &&
+    (deposit.method === "BANK_TRANSFER" || !booking.expiresAt || booking.expiresAt > now) &&
+    booking.hall.status === "APPROVED";
+
+  if (!holdsSlot) {
+    // Paid too late (or twice): give the money back.
+    if (booking.status === "AWAITING_PAYMENT") {
+      await tx.booking.update({
+        where: { id: booking.id },
+        data: { status: transition(booking.status, "PAYMENT_TIMEOUT") },
       });
-      return { outcome: "refundedLate", bookingCode: booking.code };
+      await freeSlot(tx, booking.id);
     }
-
-    const confirmDeadline = new Date(now.getTime() + settings.confirmTimeoutHours * HOUR);
-    await tx.booking.update({
-      where: { id: booking.id },
-      data: { status: transition(booking.status, "PAY"), paidAt: now, confirmDeadline },
-    });
-    await writeAudit(tx, {
-      actorId: null,
-      action: "BOOKING_PAID",
-      entityType: "Booking",
-      entityId: booking.id,
-      before: { status: booking.status },
-      after: {
-        status: "AWAITING_HALL_CONFIRMATION",
-        confirmDeadline: confirmDeadline.toISOString(),
-      },
-    });
+    await refundLatePayment(tx, booking, deposit);
     await notify(tx, {
       userIds: [booking.customerId],
-      type: "DEPOSIT_PAID",
-      title: t.notifications.depositPaidTitle,
-      body: fmt(t.notifications.depositPaidBody, { ...vars, amount: money }),
+      type: "PAYMENT_REFUNDED_LATE",
+      title: t.notifications.lateRefundTitle,
+      body: fmt(t.notifications.lateRefundBody, { ...vars, amount: money }),
       payload: { bookingId: booking.id, href: bookingPath(booking.code) },
     });
-    await notify(tx, {
-      userIds: [booking.hall.managerId],
-      type: "CONFIRM_REQUEST",
-      title: t.notifications.confirmRequestTitle,
-      body: fmt(t.notifications.confirmRequestBody, {
-        ...vars,
-        hours: settings.confirmTimeoutHours,
-      }),
-      payload: { bookingId: booking.id, href: "/hall-dashboard/bookings" },
-    });
-    await notify(tx, {
-      userIds: await activeAdminIds(tx),
-      type: "DEPOSIT_RECEIVED",
-      title: t.notifications.depositReceivedTitle,
-      body: fmt(t.notifications.depositReceivedBody, { ...vars, amount: money }),
-      payload: { bookingId: booking.id, href: "/admin/transactions" },
-    });
-    return { outcome: "paid", bookingCode: booking.code };
+    return "refundedLate";
+  }
+
+  const confirmDeadline = new Date(now.getTime() + settings.confirmTimeoutHours * HOUR);
+  await tx.booking.update({
+    where: { id: booking.id },
+    data: { status: transition(booking.status, "PAY"), paidAt: now, confirmDeadline },
   });
+  await writeAudit(tx, {
+    actorId,
+    action: "BOOKING_PAID",
+    entityType: "Booking",
+    entityId: booking.id,
+    before: { status: booking.status },
+    after: {
+      status: "AWAITING_HALL_CONFIRMATION",
+      confirmDeadline: confirmDeadline.toISOString(),
+    },
+  });
+  await notify(tx, {
+    userIds: [booking.customerId],
+    type: "DEPOSIT_PAID",
+    title: t.notifications.depositPaidTitle,
+    body: fmt(t.notifications.depositPaidBody, { ...vars, amount: money }),
+    payload: { bookingId: booking.id, href: bookingPath(booking.code) },
+  });
+  await notify(tx, {
+    userIds: [booking.hall.managerId],
+    type: "CONFIRM_REQUEST",
+    title: t.notifications.confirmRequestTitle,
+    body: fmt(t.notifications.confirmRequestBody, {
+      ...vars,
+      hours: settings.confirmTimeoutHours,
+    }),
+    payload: { bookingId: booking.id, href: "/hall-dashboard/bookings" },
+  });
+  await notify(tx, {
+    userIds: await activeAdminIds(tx),
+    type: "DEPOSIT_RECEIVED",
+    title: t.notifications.depositReceivedTitle,
+    body: fmt(t.notifications.depositReceivedBody, { ...vars, amount: money }),
+    payload: { bookingId: booking.id, href: "/admin/transactions" },
+  });
+  return "paid";
 }
 
 /** Refunds one specific late deposit (not the booking's first deposit). */
 async function refundLatePayment(
   tx: Tx,
   booking: Pick<Booking, "id" | "hallId" | "currency">,
-  depositId: string,
-  amount: number,
-  paymentId: string,
+  deposit: {
+    id: string;
+    amount: number;
+    method: "GATEWAY" | "BANK_TRANSFER" | "CASH_AT_HALL";
+    gatewayRef: string | null;
+  },
 ) {
-  const { refundId } = await getPaymentProvider().refund({ paymentId, amount });
-  const refund = await tx.transaction.create({
-    data: {
-      bookingId: booking.id,
-      hallId: booking.hallId,
-      type: "REFUND",
-      amount,
-      currency: booking.currency,
-      method: "GATEWAY",
-      status: "SUCCEEDED",
-      gatewayRef: refundId,
-    },
-  });
-  await writeAudit(tx, {
-    actorId: null,
-    action: "REFUND_ISSUED",
-    entityType: "Booking",
-    entityId: booking.id,
-    after: { transactionId: refund.id, depositId, amount, reason: "LATE_PAYMENT" },
-  });
+  await issueRefundFor(tx, booking, deposit, deposit.amount, null, { reason: "LATE_PAYMENT" });
 }
 
 // ─── Hall: confirm / reject ───────────────────────────────────────────────
@@ -597,38 +743,55 @@ export async function confirmBooking(
     const next = transition(booking.status, "HALL_CONFIRM");
     if (booking.confirmDeadline && booking.confirmDeadline <= now)
       throw new BookingError("confirmDeadlinePassed");
+    await confirmLocked(tx, booking, next, { actorId: actor.id, byPlatform: false }, settings, now);
+  });
+}
 
-    await tx.booking.update({
-      where: { id: booking.id },
-      data: { status: next, confirmedAt: now },
-    });
-    await tx.calendarSlot.updateMany({
-      where: { bookingId: booking.id },
-      data: { state: "BOOKED" },
-    });
-    await writeAudit(tx, {
-      actorId: actor.id,
-      action: "BOOKING_CONFIRMED",
-      entityType: "Booking",
-      entityId: booking.id,
-      before: { status: booking.status },
-      after: { status: next },
-    });
-    const vars = describeBooking(booking, settings);
-    await notify(tx, {
-      userIds: [booking.customerId],
-      type: "BOOKING_CONFIRMED",
-      title: t.notifications.bookingConfirmedTitle,
-      body: fmt(t.notifications.bookingConfirmedBody, vars),
-      payload: { bookingId: booking.id, href: bookingPath(booking.code) },
-    });
-    await notify(tx, {
-      userIds: await activeAdminIds(tx),
-      type: "BOOKING_CONFIRMED",
-      title: t.notifications.bookingConfirmedAdminTitle,
-      body: fmt(t.notifications.bookingConfirmedBody, vars),
-      payload: { bookingId: booking.id },
-    });
+/**
+ * Confirms a locked, paid booking: slot BOOKED, audit, notifications. Used by
+ * the hall (H-07) and by the admin overriding an unanswered request in a
+ * dispute (A-07); the caller has checked the transition and the deadline.
+ */
+export async function confirmLocked(
+  tx: Tx,
+  booking: Awaited<ReturnType<typeof lockBooking>>,
+  next: BookingStatusValue,
+  by: { actorId: string; byPlatform: boolean },
+  settings: BookingSettings,
+  now: Date,
+) {
+  await tx.booking.update({
+    where: { id: booking.id },
+    data: { status: next, confirmedAt: now },
+  });
+  await tx.calendarSlot.updateMany({
+    where: { bookingId: booking.id },
+    data: { state: "BOOKED" },
+  });
+  await writeAudit(tx, {
+    actorId: by.actorId,
+    action: by.byPlatform ? "BOOKING_CONFIRMED_BY_PLATFORM" : "BOOKING_CONFIRMED",
+    entityType: "Booking",
+    entityId: booking.id,
+    before: { status: booking.status },
+    after: { status: next },
+  });
+  const vars = describeBooking(booking, settings);
+  await notify(tx, {
+    userIds: [booking.customerId],
+    type: "BOOKING_CONFIRMED",
+    title: t.notifications.bookingConfirmedTitle,
+    body: fmt(t.notifications.bookingConfirmedBody, vars),
+    payload: { bookingId: booking.id, href: bookingPath(booking.code) },
+  });
+  await notify(tx, {
+    userIds: by.byPlatform ? [booking.hall.managerId] : await activeAdminIds(tx),
+    type: "BOOKING_CONFIRMED",
+    title: by.byPlatform
+      ? t.notifications.bookingConfirmedByPlatformTitle
+      : t.notifications.bookingConfirmedAdminTitle,
+    body: fmt(t.notifications.bookingConfirmedBody, vars),
+    payload: { bookingId: booking.id },
   });
 }
 
@@ -764,63 +927,89 @@ export async function cancelBooking(
   bookingId: string,
   settings: BookingSettings,
   now: Date = new Date(),
+  reason?: string,
 ) {
   await runBookingTimeouts(settings, now, { bookingId });
   return prisma.$transaction(async (tx) => {
     const booking = await lockBooking(tx, bookingId);
-    const by = cancellerFor(actor, booking);
-    if (!by) throw new BookingError(actor.role === "CUSTOMER" ? "notFound" : "forbidden");
-    const quote = quoteFor(booking, by, settings, now);
-    if (!quote.allowed) throw new BookingError(quote.reason);
-    const next = transition(booking.status, "CANCEL");
-    const paid = booking.status !== "AWAITING_PAYMENT";
-
-    await tx.booking.update({
-      where: { id: booking.id },
-      data: {
-        status: next,
-        cancelledBy: by,
-        cancelledAt: now,
-        refundAmount: paid ? quote.refundAmount : null,
-      },
-    });
-    await freeSlot(tx, booking.id);
-    await writeAudit(tx, {
-      actorId: actor.id,
-      action: "BOOKING_CANCELLED",
-      entityType: "Booking",
-      entityId: booking.id,
-      before: { status: booking.status },
-      after: {
-        status: next,
-        by,
-        refundPercent: quote.refundPercent,
-        refundAmount: quote.refundAmount,
-        retainedAmount: quote.retainedAmount,
-      },
-    });
-    if (paid) await refundDeposit(tx, booking, quote.refundAmount, actor.id, `CANCELLED_BY_${by}`);
-
-    const vars = describeBooking(booking, settings);
-    const amount = formatMoney(quote.refundAmount, booking.currency, settings.digits);
-    const body = fmt(t.notifications.bookingCancelledBody, {
-      ...vars,
-      by: t.booking.cancelledBy[by],
-      amount,
-    });
-    await notify(tx, {
-      userIds: [
-        booking.customerId,
-        booking.hall.managerId,
-        ...(paid ? await activeAdminIds(tx) : []),
-      ],
-      type: "BOOKING_CANCELLED",
-      title: t.notifications.bookingCancelledTitle,
-      body,
-      payload: { bookingId: booking.id },
-    });
-    return quote;
+    return cancelLocked(tx, booking, actor, settings, now, reason);
   });
+}
+
+/** True while a bank-transfer receipt for this booking waits for the admin. */
+export async function hasPendingBankDeposit(db: Tx | typeof prisma, bookingId: string) {
+  const n = await db.transaction.count({ where: { bookingId, ...PENDING_BANK_DEPOSIT } });
+  return n > 0;
+}
+
+/**
+ * Cancels a locked booking and refunds per policy. Shared by customers,
+ * halls and the platform (admin cancellation and dispute resolution).
+ */
+export async function cancelLocked(
+  tx: Tx,
+  booking: Awaited<ReturnType<typeof lockBooking>>,
+  actor: Actor,
+  settings: BookingSettings,
+  now: Date,
+  reason?: string,
+) {
+  const by = cancellerFor(actor, booking);
+  if (!by) throw new BookingError(actor.role === "CUSTOMER" ? "notFound" : "forbidden");
+  const quote = quoteFor(booking, by, settings, now);
+  if (!quote.allowed) throw new BookingError(quote.reason);
+  const next = transition(booking.status, "CANCEL");
+  const paid = booking.status !== "AWAITING_PAYMENT";
+  // Money may be on its way by bank transfer: settle the receipt first.
+  if (!paid && (await hasPendingBankDeposit(tx, booking.id)))
+    throw new BookingError("receiptPending");
+
+  await tx.booking.update({
+    where: { id: booking.id },
+    data: {
+      status: next,
+      cancelledBy: by,
+      cancelledAt: now,
+      refundAmount: paid ? quote.refundAmount : null,
+    },
+  });
+  await freeSlot(tx, booking.id);
+  await writeAudit(tx, {
+    actorId: actor.id,
+    action: "BOOKING_CANCELLED",
+    entityType: "Booking",
+    entityId: booking.id,
+    before: { status: booking.status },
+    after: {
+      status: next,
+      by,
+      refundPercent: quote.refundPercent,
+      refundAmount: quote.refundAmount,
+      retainedAmount: quote.retainedAmount,
+      ...(reason ? { reason } : {}),
+    },
+  });
+  if (paid) await refundDeposit(tx, booking, quote.refundAmount, actor.id, `CANCELLED_BY_${by}`);
+
+  const vars = describeBooking(booking, settings);
+  const amount = formatMoney(quote.refundAmount, booking.currency, settings.digits);
+  const body = fmt(t.notifications.bookingCancelledBody, {
+    ...vars,
+    by: t.booking.cancelledBy[by],
+    amount,
+  });
+  await notify(tx, {
+    userIds: [
+      booking.customerId,
+      booking.hall.managerId,
+      ...(paid ? await activeAdminIds(tx) : []),
+    ],
+    type: "BOOKING_CANCELLED",
+    title: t.notifications.bookingCancelledTitle,
+    body,
+    payload: { bookingId: booking.id },
+  });
+  return quote;
 }
 
 // ─── Timeouts (S-01, S-02, S-03) ──────────────────────────────────────────
@@ -846,7 +1035,13 @@ export async function runBookingTimeouts(
 
   const [toExpire, toReject, toComplete] = await Promise.all([
     prisma.booking.findMany({
-      where: { ...where, status: "AWAITING_PAYMENT", expiresAt: { lte: now } },
+      where: {
+        ...where,
+        status: "AWAITING_PAYMENT",
+        expiresAt: { lte: now },
+        // A bank receipt sent in time freezes the hold until the admin decides.
+        transactions: { none: PENDING_BANK_DEPOSIT },
+      },
       select: { id: true },
     }),
     prisma.booking.findMany({
@@ -867,6 +1062,7 @@ export async function runBookingTimeouts(
     await prisma.$transaction(async (tx) => {
       const b = await lockBooking(tx, id);
       if (b.status !== "AWAITING_PAYMENT" || !b.expiresAt || b.expiresAt > now) return;
+      if (await hasPendingBankDeposit(tx, id)) return;
       const next = transition(b.status, "PAYMENT_TIMEOUT");
       await tx.booking.update({ where: { id }, data: { status: next } });
       await freeSlot(tx, id);

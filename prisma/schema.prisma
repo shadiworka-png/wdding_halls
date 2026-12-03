@@ -128,6 +128,14 @@ enum DisputeStatus {
   RESOLVED
 }
 
+/// What the admin did when resolving a dispute (A-07).
+enum DisputeAction {
+  NONE
+  REFUND
+  CANCEL_BOOKING
+  CONFIRM_BOOKING
+}
+
 // ─── Users ────────────────────────────────────────────────────────────────
 
 model User {
@@ -143,16 +151,17 @@ model User {
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 
-  managedHalls   Hall[]         @relation("HallManager")
-  staffOf        HallStaff[]
-  bookings       Booking[]      @relation("BookingCustomer")
-  reviews        Review[]
-  favourites     Favourite[]
-  notifications  Notification[]
-  auditLogs      AuditLog[]     @relation("AuditActor")
-  verifiedDocs   HallDocument[] @relation("DocVerifier")
-  transactions   Transaction[]  @relation("TransactionCreator")
-  disputesOpened Dispute[]
+  managedHalls     Hall[]         @relation("HallManager")
+  staffOf          HallStaff[]
+  bookings         Booking[]      @relation("BookingCustomer")
+  reviews          Review[]
+  favourites       Favourite[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]     @relation("AuditActor")
+  verifiedDocs     HallDocument[] @relation("DocVerifier")
+  transactions     Transaction[]  @relation("TransactionCreator")
+  disputesOpened   Dispute[]
+  disputesResolved Dispute[]      @relation("DisputeResolver")
 }
 
 model HallStaff {
@@ -185,32 +194,34 @@ model OtpCode {
 // ─── Halls ────────────────────────────────────────────────────────────────
 
 model Hall {
-  id             String     @id @default(cuid())
-  managerId      String
-  name           String
-  slug           String     @unique
-  city           String
-  area           String
-  lat            Float?
-  lng            Float?
-  capacityMin    Int
-  capacityMax    Int
-  type           HallType
-  description    String
-  policies       String     @default("")
-  amenities      String[]   @default([])
-  status         HallStatus @default(DRAFT)
-  reviewNote     String?
-  ratingAvg      Float      @default(0)
-  ratingCount    Int        @default(0)
+  id                String     @id @default(cuid())
+  managerId         String
+  name              String
+  slug              String     @unique
+  city              String
+  area              String
+  lat               Float?
+  lng               Float?
+  capacityMin       Int
+  capacityMax       Int
+  type              HallType
+  description       String
+  policies          String     @default("")
+  amenities         String[]   @default([])
+  status            HallStatus @default(DRAFT)
+  reviewNote        String?
+  ratingAvg         Float      @default(0)
+  ratingCount       Int        @default(0)
   /// Sensitive edits to an approved hall awaiting admin re-approval (see src/server/halls/edit-rules.ts).
-  pendingChanges Json?
-  submittedAt    DateTime?
-  approvedAt     DateTime?
-  iban           String?
-  featured       Boolean    @default(false)
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  pendingChanges    Json?
+  submittedAt       DateTime?
+  approvedAt        DateTime?
+  /// Bank account the platform pays this hall's payouts into (set by the manager, audited).
+  iban              String?
+  payoutAccountName String?
+  featured          Boolean    @default(false)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
 
   manager      User           @relation("HallManager", fields: [managerId], references: [id])
   staff        HallStaff[]
@@ -478,20 +489,28 @@ model Notification {
   @@index([userId, readAt])
 }
 
+/// A-07. At most one OPEN dispute per booking (partial unique index in SQL).
+/// While a dispute is open the booking's payout is held.
 model Dispute {
-  id         String        @id @default(cuid())
-  bookingId  String
-  openedById String
-  reason     String
-  status     DisputeStatus @default(OPEN)
-  resolution String?
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  id           String         @id @default(cuid())
+  bookingId    String
+  openedById   String
+  reason       String
+  status       DisputeStatus  @default(OPEN)
+  resolution   String?
+  action       DisputeAction?
+  refundAmount Int?
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
 
-  booking  Booking @relation(fields: [bookingId], references: [id])
-  openedBy User    @relation(fields: [openedById], references: [id])
+  booking    Booking @relation(fields: [bookingId], references: [id])
+  openedBy   User    @relation(fields: [openedById], references: [id])
+  resolvedBy User?   @relation("DisputeResolver", fields: [resolvedById], references: [id])
 
   @@index([status])
+  @@index([bookingId])
 }
 
 // ─── Platform ─────────────────────────────────────────────────────────────
